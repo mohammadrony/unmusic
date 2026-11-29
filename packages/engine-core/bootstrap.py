@@ -67,7 +67,9 @@ def _find_uv():
             os.path.expanduser(r"~\.cargo\bin\uv.exe"),
         ]
     else:
+        snap_dir = os.environ.get("SNAP", "")
         candidates = [
+            os.path.join(snap_dir, "bin", "uv") if snap_dir else "",
             os.path.expanduser("~/.local/bin/uv"),
             os.path.expanduser("~/.cargo/bin/uv"),
             "/opt/homebrew/bin/uv",

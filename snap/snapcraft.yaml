@@ -32,14 +32,23 @@ parts:
   unmusic:
     plugin: dump
     source: .
+    build-packages:
+      - curl
     organize:
       apps/desktop-linux: usr/share/unmusic/apps/desktop-linux
       packages/engine-core: usr/share/unmusic/packages/engine-core
     override-build: |
       craftctl default
       mkdir -p "$CRAFT_PART_INSTALL/bin"
+      curl -LsSf https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz \
+        | tar -xz --strip-components=1 -C "$CRAFT_PART_INSTALL/bin" --wildcards '*/uv'
+      chmod 0755 "$CRAFT_PART_INSTALL/bin/uv"
       cat > "$CRAFT_PART_INSTALL/bin/unmusic" <<'EOF'
       #!/bin/sh
+      export PIPEWIRE_RUNTIME_DIR="/run/user/$(id -u)"
+      export WIREPLUMBER_MODULE_DIR="$SNAP/usr/lib/x86_64-linux-gnu/wireplumber-0.4"
+      export SPA_PLUGIN_DIR="$SNAP/usr/lib/x86_64-linux-gnu/spa-0.2"
+      export PIPEWIRE_MODULE_DIR="$SNAP/usr/lib/x86_64-linux-gnu/pipewire-0.3"
       exec /usr/bin/python3 "$SNAP/usr/share/unmusic/apps/desktop-linux/unmusic_app.py" "$@"
       EOF
       chmod 0755 "$CRAFT_PART_INSTALL/bin/unmusic"

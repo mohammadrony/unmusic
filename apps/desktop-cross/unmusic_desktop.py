@@ -73,8 +73,9 @@ class EngineSignals(QObject):
 class UnMusicWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"UnMusic")
-        self.setFixedSize(360, 535)
+        self.setWindowTitle("UnMusic")
+        self.setMinimumSize(320, 460)
+        self.resize(360, 535)
 
         icon_png = os.path.join(ICONS_DIR, "unmusic.png")
         if os.path.exists(icon_png):

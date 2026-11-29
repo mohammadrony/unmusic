@@ -297,8 +297,9 @@ class UnMusicApp(Adw.Application):
         win = Adw.ApplicationWindow(application=self)
         self.win = win
         win.set_title("UnMusic")
-        win.set_default_size(364, 468)
-        win.set_resizable(False)
+        win.set_default_size(364, 510)
+        win.set_size_request(320, 420)
+        win.set_resizable(True)
         win.connect("close-request", self._on_close_request)
 
         key_ctrl = Gtk.EventControllerKey()
@@ -315,7 +316,16 @@ class UnMusicApp(Adw.Application):
         body.set_margin_bottom(22)
         body.set_margin_start(22)
         body.set_margin_end(22)
-        outer.append(body)
+
+        clamp = Adw.Clamp()
+        clamp.set_maximum_size(440)
+        clamp.set_child(body)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        scroller.set_child(clamp)
+        outer.append(scroller)
 
         self._build_banners(body)
         self._build_controls(body)

@@ -56,7 +56,7 @@ cat > %{buildroot}/usr/share/applications/unmusic.desktop <<'DESK'
 Name=UnMusic
 Comment=Pure human voice, free from instruments
 Exec=/usr/bin/unmusic
-Icon=unmusic
+Icon=/usr/share/icons/hicolor/512x512/apps/unmusic.png
 Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;
