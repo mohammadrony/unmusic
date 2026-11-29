@@ -5,8 +5,10 @@ title: UnMusic
 summary: Pure human voice, free from instruments
 icon: apps/desktop-linux/icons/unmusic.png
 license: MIT
+website: https://github.com/mohammadrony/unmusic
 source-code: https://github.com/mohammadrony/unmusic
 issues: https://github.com/mohammadrony/unmusic/issues
+contact: https://github.com/mohammadrony/unmusic/issues
 description: |
   Removes background music in real time from any app, leaving only the human
   voice. Free, open source, and runs locally on your GPU or CPU.
@@ -16,7 +18,7 @@ confinement: strict
 
 apps:
   unmusic:
-    command: usr/bin/python3 $SNAP/usr/share/unmusic/apps/desktop-linux/unmusic_app.py
+    command: bin/unmusic
     extensions: [gnome]
     plugs:
       - audio-playback
@@ -33,6 +35,14 @@ parts:
     organize:
       apps/desktop-linux: usr/share/unmusic/apps/desktop-linux
       packages/engine-core: usr/share/unmusic/packages/engine-core
+    override-build: |
+      craftctl default
+      mkdir -p "$CRAFT_PART_INSTALL/bin"
+      cat > "$CRAFT_PART_INSTALL/bin/unmusic" <<'EOF'
+      #!/bin/sh
+      exec /usr/bin/python3 "$SNAP/usr/share/unmusic/apps/desktop-linux/unmusic_app.py" "$@"
+      EOF
+      chmod 0755 "$CRAFT_PART_INSTALL/bin/unmusic"
     stage-packages:
       - python3
       - python3-gi
