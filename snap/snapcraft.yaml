@@ -8,9 +8,8 @@ license: MIT
 source-code: https://github.com/mohammadrony/unmusic
 issues: https://github.com/mohammadrony/unmusic/issues
 description: |
-  UnMusic removes musical instruments in real time from YouTube, Facebook,
-  Spotify, VLC, and any app playing through your speakers, leaving only the
-  clear human voice. Free, open source, and 100% local on your GPU or CPU.
+  Removes background music in real time from any app, leaving only the human
+  voice. Free, open source, and runs locally on your GPU or CPU.
 
 grade: stable
 confinement: strict

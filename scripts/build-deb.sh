@@ -53,9 +53,8 @@ Architecture: all
 Maintainer: Mohammad Rony <mohammadrony@users.noreply.github.com>
 Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-ayatanaappindicator3-0.1, pipewire-bin, wireplumber, curl
 Description: Pure human voice, free from instruments
- Real-time local AI vocal isolation for Linux (PipeWire).
- Zero-friction first-run setup - removes musical instruments from YouTube,
- Facebook, Spotify, and any app playing through your speakers.
+ Removes background music in real time from any app, leaving only the human
+ voice. Free, open source, and runs locally on your GPU or CPU.
 EOF
 
 DEB_PATH="$OUT_DIR/${PKG_NAME}_${VERSION}_all.deb"

@@ -29,9 +29,8 @@ Requires:       python3, python3-gobject, gtk4, libadwaita, pipewire-utils, wire
 Recommends:     libayatana-appindicator-gtk3
 
 %description
-Real-time local AI vocal isolation for Linux (PipeWire).
-Zero-friction first-run setup that removes musical instruments from YouTube,
-Facebook, Spotify, and any app playing through your speakers.
+Removes background music in real time from any app, leaving only the human
+voice. Free, open source, and runs locally on your GPU or CPU.
 
 %install
 mkdir -p %{buildroot}/usr/share/unmusic/apps/desktop-linux/icons
