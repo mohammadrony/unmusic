@@ -74,8 +74,8 @@ class UnMusicWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("UnMusic")
-        self.setMinimumSize(320, 460)
-        self.resize(360, 535)
+        self.setMinimumSize(340, 460)
+        self.resize(480, 600)
 
         icon_png = os.path.join(ICONS_DIR, "unmusic.png")
         if os.path.exists(icon_png):
@@ -490,13 +490,13 @@ class UnMusicWindow(QMainWindow):
         else:
             webbrowser.open("https://existential.audio/blackhole/")
 
-    def _on_update_available(self, latest):
-        self.update_lbl.setText(f"AI engine update available (torchaudio {latest})")
+    def _on_update_available(self, _latest):
+        self.update_lbl.setText("An update is available")
         self.update_banner.show()
 
-    def _on_error(self, err):
-        self.status_pill.setText("Setup error")
-        self.subtitle_lbl.setText(err[:60])
+    def _on_error(self, _err):
+        self.status_pill.setText("No internet")
+        self.subtitle_lbl.setText("Connect to the internet and reopen UnMusic.")
 
     def _toggle_active(self):
         if not self.engine_ready:

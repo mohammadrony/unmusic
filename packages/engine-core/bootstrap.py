@@ -86,7 +86,7 @@ def _ensure_uv(progress_cb=None):
     if uv:
         return uv
     if progress_cb:
-        progress_cb("Installing fast package manager...", 0.12)
+        progress_cb("Preparing setup...", 0.12)
     if IS_WINDOWS:
         subprocess.run(
             [
@@ -118,7 +118,7 @@ def bootstrap_runtime(progress_cb=None):
     uv = _ensure_uv(progress_cb)
 
     if progress_cb:
-        progress_cb("Creating local AI runtime...", 0.25)
+        progress_cb("Setting up UnMusic...", 0.25)
     subprocess.run(
         [uv, "venv", "--python", "3.14", USER_VENV],
         check=True,
@@ -131,7 +131,7 @@ def bootstrap_runtime(progress_cb=None):
 
     if IS_MACOS:
         if progress_cb:
-            progress_cb("Downloading Apple Silicon AI engine...", 0.50)
+            progress_cb("Downloading voice engine...", 0.50)
         subprocess.run(
             [uv, "pip", "install", "--python", py, "torch", "torchaudio"],
             env=env,
@@ -146,8 +146,7 @@ def bootstrap_runtime(progress_cb=None):
             else "https://download.pytorch.org/whl/cpu"
         )
         if progress_cb:
-            label = "Downloading GPU AI engine..." if has_nvidia else "Downloading CPU AI engine..."
-            progress_cb(label, 0.50)
+            progress_cb("Downloading voice engine...", 0.50)
         subprocess.run(
             [uv, "pip", "install", "--python", py, "torch", "torchaudio", "--index-url", index_url],
             env=env,
@@ -156,7 +155,7 @@ def bootstrap_runtime(progress_cb=None):
         )
 
     if progress_cb:
-        progress_cb("Finalizing audio dependencies...", 0.85)
+        progress_cb("Finishing up...", 0.85)
     extra_deps = ["numpy"]
     if IS_WINDOWS or IS_MACOS:
         extra_deps.append("sounddevice")
@@ -168,7 +167,7 @@ def bootstrap_runtime(progress_cb=None):
     )
 
     if progress_cb:
-        progress_cb("Setup complete", 1.0)
+        progress_cb("Ready!", 1.0)
     return py
 
 

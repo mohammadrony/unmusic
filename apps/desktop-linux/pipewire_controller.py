@@ -217,24 +217,24 @@ class UnMusicController:
 
         for tool in ("wpctl", "pw-cli", "pw-cat"):
             if not shutil.which(tool):
-                return False, "No PipeWire", f"Missing '{tool}'. Install PipeWire audio tools on Linux."
+                return False, "Audio unavailable", "System audio service was not found. Please check your audio settings."
 
         self.venv_python = bootstrap.resolve_venv_python(REPO_ROOT)
         if not self.venv_python:
             try:
                 if progress_cb:
-                    progress_cb("First-time setup...")
+                    progress_cb("Setting up...")
                 self.venv_python = bootstrap.bootstrap_runtime(progress_cb=setup_cb)
-            except Exception as e:
-                return False, "Setup failed", f"Could not download AI runtime ({e}). Check internet and click Retry."
+            except Exception:
+                return False, "No internet", "Couldn't finish setup. Connect to the internet and tap Retry."
 
         sink_id, sink_name = find_real_hardware_sink()
         if not sink_id or not sink_name:
-            return False, "No speaker", "No active speaker or headphones detected. Connect audio and click Retry."
+            return False, "No speaker", "No speaker or headphones found. Connect audio and tap Retry."
 
         self.orig_sink_id, self.orig_sink_name = sink_id, sink_name
         if progress_cb:
-            progress_cb("Loading AI...")
+            progress_cb("Starting...")
 
         self.proc = subprocess.Popen(
             [self.venv_python, ENGINE_SCRIPT, "--target-sink", sink_name, "--device", self.device_pref],
@@ -255,20 +255,14 @@ class UnMusicController:
                 dev = line.split(":", 1)[1].strip().upper()
                 self.device_label = "GPU" if dev in ("CUDA", "MPS") else "CPU"
                 if progress_cb:
-                    progress_cb(f"Warming {self.device_label}...")
+                    progress_cb("Starting...")
             elif "READY" in line:
                 self.ready = True
                 break
 
         if not self.ready:
-            err = ""
-            if self.proc and self.proc.stderr:
-                try:
-                    err = self.proc.stderr.read().strip().splitlines()[-1]
-                except Exception:
-                    err = ""
             self.shutdown()
-            return False, "AI error", f"AI engine failed to start. {err}"
+            return False, "Couldn't start", "Something went wrong while starting. Please tap Retry."
 
         for _ in range(25):
             self.unmusic_sink_id = find_unmusic_sink_id()

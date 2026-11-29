@@ -16,6 +16,10 @@
     <a href="#controls">Controls</a> &nbsp;·&nbsp;
     <a href="#known-limitations">Known Limitations</a>
   </p>
+  <p>
+    <img src="docs/screenshots/unmusic-off.png" alt="UnMusic Ready" width="280" />
+    <img src="docs/screenshots/unmusic-on.png" alt="UnMusic Active" width="280" />
+  </p>
 </div>
 
 ---

@@ -297,8 +297,8 @@ class UnMusicApp(Adw.Application):
         win = Adw.ApplicationWindow(application=self)
         self.win = win
         win.set_title("UnMusic")
-        win.set_default_size(364, 510)
-        win.set_size_request(320, 420)
+        win.set_default_size(480, 600)
+        win.set_size_request(340, 440)
         win.set_resizable(True)
         win.connect("close-request", self._on_close_request)
 
@@ -319,6 +319,7 @@ class UnMusicApp(Adw.Application):
 
         clamp = Adw.Clamp()
         clamp.set_maximum_size(440)
+        clamp.set_valign(Gtk.Align.CENTER)
         clamp.set_child(body)
 
         scroller = Gtk.ScrolledWindow()
@@ -426,8 +427,8 @@ class UnMusicApp(Adw.Application):
             if has_upd:
                 GLib.idle_add(self._show_update_banner, cur_v, lat_v)
 
-    def _show_update_banner(self, cur_v, lat_v):
-        self.update_lbl.set_text(f"AI engine update available ({cur_v} -> {lat_v})")
+    def _show_update_banner(self, _cur_v, _lat_v):
+        self.update_lbl.set_text("An update is available")
         self.update_box.set_visible(True)
         return False
 
