@@ -102,9 +102,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build Snap package
         id: snapcraft
-        uses: snapcore/action-build@v1
+        uses: canonical/action-build@v1.3.0
       - name: Publish to Ubuntu App Center (Snap Store)
-        uses: snapcore/action-publish@v1
+        uses: canonical/action-publish@v1.2.0
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         with:

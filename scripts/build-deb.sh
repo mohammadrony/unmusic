@@ -18,11 +18,9 @@ mkdir -p \
   "$STAGE/usr/share/applications" \
   "$STAGE/usr/share/icons/hicolor/512x512/apps"
 
-cp "$REPO_DIR/apps/desktop-linux/unmusic_app.py" "$STAGE/usr/share/unmusic/apps/desktop-linux/"
-cp "$REPO_DIR/apps/desktop-linux/tray_helper.py" "$STAGE/usr/share/unmusic/apps/desktop-linux/"
+cp "$REPO_DIR/apps/desktop-linux/"*.py "$STAGE/usr/share/unmusic/apps/desktop-linux/"
 cp "$REPO_DIR/apps/desktop-linux/icons/"* "$STAGE/usr/share/unmusic/apps/desktop-linux/icons/"
-cp "$REPO_DIR/packages/engine-core/unmusic_engine.py" "$STAGE/usr/share/unmusic/packages/engine-core/"
-cp "$REPO_DIR/packages/engine-core/bootstrap.py" "$STAGE/usr/share/unmusic/packages/engine-core/"
+cp "$REPO_DIR/packages/engine-core/"*.py "$STAGE/usr/share/unmusic/packages/engine-core/"
 cp "$REPO_DIR/packages/engine-core/requirements.txt" "$STAGE/usr/share/unmusic/packages/engine-core/"
 cp "$REPO_DIR/apps/desktop-linux/icons/unmusic.png" "$STAGE/usr/share/icons/hicolor/512x512/apps/unmusic.png"
 

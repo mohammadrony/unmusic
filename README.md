@@ -59,13 +59,11 @@ Set system audio output to **BlackHole 2ch**, then open **UnMusic**.
 <a id="windows"></a>
 ### Windows
 
-Search **UnMusic** in the **Microsoft Store**, or run:
-
 ```powershell
 winget install mohammadrony.UnMusic
 ```
 
-Install [VB-Cable](https://vb-audio.com/Cable/), set audio output to **CABLE Input**, then open **UnMusic**.
+Or download `UnMusic-1.0.0-Setup.exe` from [Releases](../../releases). Install [VB-Cable](https://vb-audio.com/Cable/), set audio output to **CABLE Input**, then open **UnMusic**.
 
 > Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [Releases](../../releases).
 
