@@ -57,7 +57,7 @@ pip install -r apps/desktop-cross/requirements.txt
 python apps/desktop-cross/unmusic_desktop.py
 ```
 
-On first launch, `bootstrap.py` automatically creates the isolated local AI runtime (`uv` + Python 3.12 + PyTorch + `torchaudio`) inside your OS user data folder (or uses `<repo>/.venv` if already present).
+On first launch, `bootstrap.py` automatically creates the isolated local AI runtime (`uv` + Python 3.14 + PyTorch + `torchaudio`) inside your OS user data folder (or uses `<repo>/.venv` if already present).
 
 ---
 

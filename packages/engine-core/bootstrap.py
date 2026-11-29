@@ -111,14 +111,14 @@ def _ensure_uv(progress_cb=None):
 
 
 def bootstrap_runtime(progress_cb=None):
-    """Install Python 3.12 + PyTorch (CUDA/MPS/CPU) + torchaudio + audio deps."""
+    """Install Python 3.14 + PyTorch (CUDA/MPS/CPU) + torchaudio + audio deps."""
     os.makedirs(DATA_DIR, exist_ok=True)
     uv = _ensure_uv(progress_cb)
 
     if progress_cb:
         progress_cb("Creating local AI runtime...", 0.25)
     subprocess.run(
-        [uv, "venv", "--python", "3.12", USER_VENV],
+        [uv, "venv", "--python", "3.14", USER_VENV],
         check=True,
         **_subprocess_kwargs(),
     )

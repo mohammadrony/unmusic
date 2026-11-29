@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Install build dependencies
         run: |
           python3 -m pip install --upgrade pip
@@ -86,13 +86,12 @@ jobs:
           generate_release_notes: true
           files: release-assets/*
           body: |
-            **Pure human voice, free from instruments.** 100% local on GPU or CPU.
+            **Pure human voice, free from instruments.**
 
-            ### Install
-            - **Linux:** `sudo snap install unmusic` | Ubuntu/Debian PPA: `sudo add-apt-repository ppa:mohammadrony/unmusic && sudo apt update && sudo apt install unmusic` | Fedora COPR: `sudo dnf copr enable mohammadrony/unmusic && sudo dnf install unmusic`
-            - **macOS (Apple Silicon):** `brew install --cask unmusic && brew install blackhole-2ch` (set Sound Output to **BlackHole 2ch**)
-            - **Windows:** Search **UnMusic** in Microsoft Store (or `winget install mohammadrony.UnMusic`) + install [VB-Cable](https://vb-audio.com/Cable/) (set Output to **CABLE Input**)
+            ### Downloads
+            - **Linux (Debian/Ubuntu):** `unmusic_*_all.deb`
+            - **Linux (Fedora/RHEL):** `unmusic-*.noarch.rpm`
+            - **macOS (Apple Silicon):** `UnMusic-*-macOS-arm64.dmg`
+            - **Windows (64-bit):** `UnMusic-*-Setup.exe`
 
-            ### Shortcuts
-            - **`Alt + U`** (`Option + U` on macOS) or **`Space`**: Toggle ON / OFF (global while running)
-            - **`T`**: Cycle Tone Filter (`Min` / `Medium` / `Max`)
+            See the [README](https://github.com/mohammadrony/unmusic#install) for store installs, shortcuts, and known limitations.
