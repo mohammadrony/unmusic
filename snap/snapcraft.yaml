@@ -1,0 +1,40 @@
+name: unmusic
+base: core24
+version: '1.0.0'
+summary: Pure human voice, free from instruments
+description: |
+  UnMusic removes musical instruments in real time from YouTube, Facebook,
+  Spotify, VLC, and any app playing through your speakers - leaving only the
+  clear human voice. Free, open source, and 100% local on your GPU or CPU.
+
+grade: stable
+confinement: strict
+
+apps:
+  unmusic:
+    command: usr/bin/python3 $SNAP/usr/share/unmusic/apps/desktop-linux/unmusic_app.py
+    extensions: [gnome]
+    plugs:
+      - audio-playback
+      - audio-record
+      - network
+      - opengl
+      - desktop
+      - desktop-legacy
+
+parts:
+  unmusic:
+    plugin: dump
+    source: .
+    organize:
+      apps/desktop-linux: usr/share/unmusic/apps/desktop-linux
+      packages/engine-core: usr/share/unmusic/packages/engine-core
+    stage-packages:
+      - python3
+      - python3-gi
+      - gir1.2-gtk-4.0
+      - gir1.2-adw-1
+      - gir1.2-ayatanaappindicator3-0.1
+      - pipewire-bin
+      - wireplumber
+      - curl

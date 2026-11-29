@@ -1,0 +1,98 @@
+name: Build & Release UnMusic
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install rpmbuild for Fedora/RHEL packaging
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Build .deb and .rpm packages
+        run: |
+          chmod +x scripts/build-deb.sh scripts/build-rpm.sh
+          ./scripts/build-deb.sh
+          ./scripts/build-rpm.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unmusic-linux
+          path: |
+            dist/*.deb
+            dist/*.rpm
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/desktop-cross/requirements.txt pillow
+      - name: Build Windows Setup.exe
+        shell: pwsh
+        run: ./scripts/build-windows.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unmusic-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip3 install -r apps/desktop-cross/requirements.txt
+      - name: Build macOS .dmg
+        run: |
+          chmod +x scripts/build-macos.sh
+          ./scripts/build-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unmusic-macos
+          path: dist/*.dmg
+
+  release:
+    needs: [build-linux, build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          generate_release_notes: true
+          files: release-assets/*
+          body: |
+            **Pure human voice, free from instruments.** 100% local on GPU or CPU.
+
+            ### Install
+            - **Linux:** `sudo snap install unmusic` | Ubuntu/Debian PPA: `sudo add-apt-repository ppa:mohammadrony/unmusic && sudo apt update && sudo apt install unmusic` | Fedora COPR: `sudo dnf copr enable mohammadrony/unmusic && sudo dnf install unmusic`
+            - **macOS (Apple Silicon):** `brew install --cask unmusic && brew install blackhole-2ch` (set Sound Output to **BlackHole 2ch**)
+            - **Windows:** Search **UnMusic** in Microsoft Store (or `winget install mohammadrony.UnMusic`) + install [VB-Cable](https://vb-audio.com/Cable/) (set Output to **CABLE Input**)
+
+            ### Shortcuts
+            - **`Alt + U`** (`Option + U` on macOS) or **`Space`**: Toggle ON / OFF (global while running)
+            - **`T`**: Cycle Tone Filter (`Min` / `Medium` / `Max`)

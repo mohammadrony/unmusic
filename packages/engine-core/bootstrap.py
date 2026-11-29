@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""
+UnMusic - Zero-Friction First-Run Bootstrapper & SemVer Minor/Major Updater.
+- Automatically locates or installs the local Python AI runtime (CUDA, MPS, or CPU)
+  into the OS user data folder (or <repo>/.venv during development).
+- Checks PyPI directly for torchaudio minor/major updates (ignores patch bumps).
+"""
+
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import urllib.request
+
+IS_WINDOWS = platform.system() == "Windows"
+IS_MACOS = platform.system() == "Darwin"
+
+
+def get_data_dir():
+    if IS_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "UnMusic")
+    if IS_MACOS:
+        return os.path.expanduser("~/Library/Application Support/UnMusic")
+    return os.path.expanduser("~/.local/share/unmusic")
+
+
+DATA_DIR = get_data_dir()
+USER_VENV = os.path.join(DATA_DIR, "venv")
+
+
+def _venv_python_path(venv_dir):
+    if IS_WINDOWS:
+        return os.path.join(venv_dir, "Scripts", "python.exe")
+    return os.path.join(venv_dir, "bin", "python")
+
+
+def resolve_venv_python(repo_root=None):
+    """Return path to an existing UnMusic venv python, preferring dev repo .venv if present."""
+    candidates = []
+    if repo_root:
+        candidates.append(_venv_python_path(os.path.join(repo_root, ".venv")))
+    candidates.append(_venv_python_path(USER_VENV))
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def _subprocess_kwargs():
+    kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    return kwargs
+
+
+def _find_uv():
+    found = shutil.which("uv")
+    if found:
+        return found
+    if IS_WINDOWS:
+        candidates = [
+            os.path.expanduser(r"~\.local\bin\uv.exe"),
+            os.path.join(os.environ.get("LOCALAPPDATA", ""), "uv", "uv.exe"),
+            os.path.expanduser(r"~\.cargo\bin\uv.exe"),
+        ]
+    else:
+        candidates = [
+            os.path.expanduser("~/.local/bin/uv"),
+            os.path.expanduser("~/.cargo/bin/uv"),
+            "/opt/homebrew/bin/uv",
+            "/usr/local/bin/uv",
+        ]
+    for path in candidates:
+        if path and os.path.exists(path):
+            return path
+    return None
+
+
+def _ensure_uv(progress_cb=None):
+    uv = _find_uv()
+    if uv:
+        return uv
+    if progress_cb:
+        progress_cb("Installing fast package manager...", 0.12)
+    if IS_WINDOWS:
+        subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                "irm https://astral.sh/uv/install.ps1 | iex",
+            ],
+            check=True,
+            **_subprocess_kwargs(),
+        )
+    else:
+        subprocess.run(
+            ["sh", "-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"],
+            check=True,
+            **_subprocess_kwargs(),
+        )
+    uv = _find_uv()
+    if not uv:
+        raise RuntimeError("Could not locate uv after installation.")
+    return uv
+
+
+def bootstrap_runtime(progress_cb=None):
+    """Install Python 3.12 + PyTorch (CUDA/MPS/CPU) + torchaudio + audio deps."""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    uv = _ensure_uv(progress_cb)
+
+    if progress_cb:
+        progress_cb("Creating local AI runtime...", 0.25)
+    subprocess.run(
+        [uv, "venv", "--python", "3.12", USER_VENV],
+        check=True,
+        **_subprocess_kwargs(),
+    )
+
+    py = _venv_python_path(USER_VENV)
+    env = os.environ.copy()
+    env["UV_HTTP_TIMEOUT"] = "300"
+
+    if IS_MACOS:
+        if progress_cb:
+            progress_cb("Downloading Apple Silicon AI engine...", 0.50)
+        subprocess.run(
+            [uv, "pip", "install", "--python", py, "torch", "torchaudio"],
+            env=env,
+            check=True,
+            **_subprocess_kwargs(),
+        )
+    else:
+        has_nvidia = shutil.which("nvidia-smi") is not None
+        index_url = (
+            "https://download.pytorch.org/whl/cu128"
+            if has_nvidia
+            else "https://download.pytorch.org/whl/cpu"
+        )
+        if progress_cb:
+            label = "Downloading GPU AI engine..." if has_nvidia else "Downloading CPU AI engine..."
+            progress_cb(label, 0.50)
+        subprocess.run(
+            [uv, "pip", "install", "--python", py, "torch", "torchaudio", "--index-url", index_url],
+            env=env,
+            check=True,
+            **_subprocess_kwargs(),
+        )
+
+    if progress_cb:
+        progress_cb("Finalizing audio dependencies...", 0.85)
+    extra_deps = ["numpy"]
+    if IS_WINDOWS or IS_MACOS:
+        extra_deps.append("sounddevice")
+    subprocess.run(
+        [uv, "pip", "install", "--python", py, *extra_deps],
+        env=env,
+        check=True,
+        **_subprocess_kwargs(),
+    )
+
+    if progress_cb:
+        progress_cb("Setup complete", 1.0)
+    return py
+
+
+def _parse_semver(ver_str):
+    m = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", ver_str or "")
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+
+
+def check_minor_major_update(venv_python):
+    """
+    Compare installed torchaudio against latest PyPI release.
+    Returns (has_update, current_ver, latest_ver).
+    Only flags Minor or Major bumps (ignores patch bumps like 2.11.0 -> 2.11.1).
+    """
+    try:
+        kwargs = {"capture_output": True, "text": True, "timeout": 5, "check": False}
+        if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        res = subprocess.run(
+            [venv_python, "-c", "import torchaudio; print(torchaudio.__version__)"],
+            **kwargs,
+        )
+        if res.returncode != 0:
+            return False, None, None
+        cur_str = res.stdout.strip().split("+")[0]
+        cur = _parse_semver(cur_str)
+        if not cur:
+            return False, None, None
+
+        req = urllib.request.Request(
+            "https://pypi.org/pypi/torchaudio/json",
+            headers={"User-Agent": "UnMusic/1.0.0"},
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        latest_str = data.get("info", {}).get("version", "")
+        latest = _parse_semver(latest_str)
+        if not latest:
+            return False, cur_str, None
+
+        if (latest[0], latest[1]) > (cur[0], cur[1]):
+            return True, cur_str, latest_str
+        return False, cur_str, latest_str
+    except Exception:
+        return False, None, None

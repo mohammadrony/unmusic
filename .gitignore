@@ -1,0 +1,29 @@
+# Python
+.venv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# AI model checkpoints (downloaded at runtime)
+models
+models/
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.safetensors
+
+# Build artifacts
+node_modules/
+dist/
+build/
+target/
+*.spec
+
+# OS & Secrets
+.DS_Store
+.env
+.env.local
+*.log
