@@ -1,10 +1,15 @@
 name: unmusic
 base: core24
 version: '1.0.0'
+title: UnMusic
 summary: Pure human voice, free from instruments
+icon: apps/desktop-linux/icons/unmusic.png
+license: MIT
+source-code: https://github.com/mohammadrony/unmusic
+issues: https://github.com/mohammadrony/unmusic/issues
 description: |
   UnMusic removes musical instruments in real time from YouTube, Facebook,
-  Spotify, VLC, and any app playing through your speakers - leaving only the
+  Spotify, VLC, and any app playing through your speakers, leaving only the
   clear human voice. Free, open source, and 100% local on your GPU or CPU.
 
 grade: stable
