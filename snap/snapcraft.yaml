@@ -43,7 +43,7 @@ parts:
       craftctl default
       ver="$(bash "$CRAFT_PART_SRC/scripts/get-version.sh")"
       craftctl set version="$ver"
-      printf '%s\n' "$ver" > "$CRAFT_PART_INSTALL/usr/share/unmusic/packages/engine-core/VERSION"
+      printf '%s\n' "$ver" > "$CRAFT_PART_INSTALL/packages/engine-core/VERSION"
       mkdir -p "$CRAFT_PART_INSTALL/bin"
       uv_archive="$CRAFT_PART_BUILD/uv.tar.gz"
       curl --fail --location --proto '=https' --tlsv1.2 \
