@@ -34,42 +34,33 @@
 sudo snap install unmusic
 ```
 
-**Ubuntu / Debian**
-```bash
-sudo add-apt-repository ppa:mohammadrony/unmusic
-sudo apt update && sudo apt install unmusic
-```
+**Ubuntu**
+
+The Launchpad PPA is being prepared and does not contain packages yet. Until it is published, install the Debian package from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest). Maintainer deployment status and steps are in [docs/ppa-release.md](docs/ppa-release.md).
+
+**Debian**
+
+Download the `.deb` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest), then install it with `sudo apt install ./unmusic_1.0.0_all.deb`.
 
 **Fedora**
-```bash
-sudo dnf copr enable mohammadrony/unmusic
-sudo dnf install unmusic
-```
+
+Fedora COPR is not published yet. Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and install it with `sudo dnf install ./unmusic-1.0.0-1.noarch.rpm`.
 
 ---
 
 <a id="macos"></a>
 ### macOS (Apple Silicon)
 
-```bash
-brew install --cask unmusic
-brew install blackhole-2ch
-```
-
-Set system audio output to **BlackHole 2ch**, then open **UnMusic**.
+Homebrew Cask is not published yet. Download and open the `.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest). Install [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole) and set system audio output to **BlackHole 2ch** before opening **UnMusic**.
 
 ---
 
 <a id="windows"></a>
 ### Windows
 
-```powershell
-winget install mohammadrony.UnMusic
-```
+WinGet is not published yet. Download `UnMusic-1.0.0-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest). Install [VB-Cable](https://vb-audio.com/Cable/), set audio output to **CABLE Input**, then open **UnMusic**.
 
-Or download `UnMusic-1.0.0-Setup.exe` from [Releases](../../releases). Install [VB-Cable](https://vb-audio.com/Cable/), set audio output to **CABLE Input**, then open **UnMusic**.
-
-> Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [Releases](../../releases).
+> Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 
 ---
 

@@ -27,10 +27,12 @@ unmusic/
 │   ├── build-rpm.sh          # Builds universal .rpm (x86_64 & ARM64)
 │   ├── build-windows.ps1     # Builds Windows Setup.exe (PyInstaller + Inno Setup)
 │   ├── unmusic-windows.iss   # Inno Setup script
-│   └── build-macos.sh        # Builds macOS .dmg (PyInstaller + hdiutil)
+│   ├── build-macos.sh        # Builds macOS .dmg (PyInstaller + hdiutil)
+│   └── publish-ppa.sh        # Builds signed Launchpad source packages; upload is opt-in
+├── debian/                   # Launchpad/Debian package metadata and install rules
 ├── snap/snapcraft.yaml       # Ubuntu App Center (Snap) manifest
 ├── .github/workflows/        # Automated multi-OS release CI
-└── docs/privacy.md           # Privacy policy
+└── docs/                     # Privacy policy and release guides
 ```
 
 ---
@@ -79,4 +81,6 @@ On first launch, `bootstrap.py` automatically creates the isolated local AI runt
 .\scripts\build-windows.ps1
 ```
 
-Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) automatically builds all four installers via GitHub Actions and creates a draft release.
+Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) triggers GitHub Actions to build the installers, create or update the GitHub Release, and run the configured store-publishing jobs. Check each job's result; an individual store upload can fail while the installer builds succeed.
+
+Launchpad PPA packaging and upload steps are documented in [docs/ppa-release.md](docs/ppa-release.md). The PPA publisher requires committed sources, a confirmed local signing key, and the maintainer's explicit `PUBLISH=1` opt-in.

@@ -111,7 +111,7 @@ def find_sounddevice_pair(sd, input_hint=None, output_hint=None):
 
 
 class PipeWireBackend:
-    """Linux PipeWire virtual sink + pw-cat capture and playback."""
+    """Linux PipeWire virtual sink + pw-cat capture and playback (active only while ON)."""
 
     def __init__(self, target_sink, micro, audio_q, active_event, stop_event):
         self.target_sink = target_sink
@@ -119,66 +119,95 @@ class PipeWireBackend:
         self.audio_q = audio_q
         self.active_event = active_event
         self.stop_event = stop_event
+        self._lock = threading.Lock()
         self.procs = []
+        self.rec_proc = None
         self.play_proc = None
+        self.sink_id = None
+        self._session_id = 0
 
     def start(self):
+        # Clean up any stale virtual sinks left over from a previous crash,
+        # but do NOT create unmusic_sink until the user turns UnMusic ON.
         destroy_unmusic_sinks()
-        subprocess.run(
-            [
-                "pw-cli", "create-node", "adapter",
-                '{ factory.name=support.null-audio-sink node.name=unmusic_sink '
-                'node.description="UnMusic (AI)" media.class=Audio/Sink '
-                'object.linger=true audio.position=[FL FR] }',
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-        for _ in range(25):
-            if find_unmusic_sink_id():
-                break
-            time.sleep(0.05)
 
-        rec_proc = subprocess.Popen(
-            [
-                "pw-cat", "--record", "--raw",
-                "--target", "unmusic_sink",
-                "-P", "stream.capture.sink=true",
-                "-P", "node.dont-reconnect=true",
-                "--rate", str(SR),
-                "--channels", str(CHANNELS),
-                "--format", "f32",
-                "--latency", "20ms",
-                "-",
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
-        self.procs.append(rec_proc)
+    def activate(self, target_sink=None):
+        """Create UnMusic (AI) sink and start fresh pw-cat record/playback streams."""
+        with self._lock:
+            self._stop_streams_locked()
+            if target_sink:
+                self.target_sink = target_sink
+            self._session_id += 1
+            session_id = self._session_id
 
-        self.play_proc = subprocess.Popen(
-            [
-                "pw-cat", "--playback", "--raw",
-                "--target", self.target_sink,
-                "-P", f"target.object={self.target_sink}",
-                "-P", "node.dont-reconnect=true",
-                "--rate", str(SR),
-                "--channels", str(CHANNELS),
-                "--format", "f32",
-                "--latency", "200ms",
-                "-",
-            ],
-            stdin=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
-        self.procs.append(self.play_proc)
+            destroy_unmusic_sinks()
+            subprocess.run(
+                [
+                    "pw-cli", "create-node", "adapter",
+                    '{ factory.name=support.null-audio-sink node.name=unmusic_sink '
+                    'node.description="UnMusic (AI)" media.class=Audio/Sink '
+                    'object.linger=true audio.position=[FL FR] }',
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
 
-        micro_bytes = self.micro * BYTES_PER_FRAME
+            sid = None
+            for _ in range(30):
+                sid = find_unmusic_sink_id()
+                if sid:
+                    break
+                time.sleep(0.05)
 
-        def reader_loop():
-            try:
-                while not self.stop_event.is_set():
+            if not sid:
+                return None
+
+            self.sink_id = sid
+            # Ensure the virtual sink is never muted or at 0% volume
+            subprocess.run(["wpctl", "set-mute", sid, "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.run(["wpctl", "set-volume", sid, "1.0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+            rec_proc = subprocess.Popen(
+                [
+                    "pw-cat", "--record", "--raw",
+                    "--target", "unmusic_sink",
+                    "-P", "stream.capture.sink=true",
+                    "-P", "node.dont-reconnect=true",
+                    "--rate", str(SR),
+                    "--channels", str(CHANNELS),
+                    "--format", "f32",
+                    "--latency", "20ms",
+                    "-",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+
+            play_proc = subprocess.Popen(
+                [
+                    "pw-cat", "--playback", "--raw",
+                    "--target", self.target_sink,
+                    "-P", f"target.object={self.target_sink}",
+                    "-P", "node.dont-reconnect=true",
+                    "--rate", str(SR),
+                    "--channels", str(CHANNELS),
+                    "--format", "f32",
+                    "--latency", "200ms",
+                    "-",
+                ],
+                stdin=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+
+            self.rec_proc = rec_proc
+            self.play_proc = play_proc
+            self.procs = [rec_proc, play_proc]
+
+            micro_bytes = self.micro * BYTES_PER_FRAME
+
+            def reader_loop():
+                while not self.stop_event.is_set() and self._session_id == session_id:
                     raw = _read_exact(rec_proc.stdout, micro_bytes)
                     if not raw:
                         break
@@ -191,32 +220,54 @@ class PipeWireBackend:
                         except queue.Empty:
                             pass
                     self.audio_q.put(block)
-            finally:
-                self.stop_event.set()
 
-        threading.Thread(target=reader_loop, daemon=True).start()
+            threading.Thread(target=reader_loop, daemon=True).start()
+            return sid
 
-    def write(self, chunk):
-        n_frames = chunk.shape[0]
-        for start in range(0, n_frames, self.micro):
-            self.play_proc.stdin.write(chunk[start:start + self.micro].tobytes())
-        self.play_proc.stdin.flush()
+    def deactivate(self):
+        """Stop pw-cat streams and destroy UnMusic (AI) sink so normal audio is untouched."""
+        with self._lock:
+            self._session_id += 1
+            self._stop_streams_locked()
 
-    def close(self):
-        for p in self.procs:
+    def _stop_streams_locked(self):
+        procs = list(self.procs)
+        self.procs = []
+        self.rec_proc = None
+        self.play_proc = None
+        self.sink_id = None
+        for p in procs:
+            try:
+                if p.stdin:
+                    p.stdin.close()
+            except Exception:
+                pass
             try:
                 p.terminate()
             except Exception:
                 pass
-        for p in self.procs:
+        for p in procs:
             try:
-                p.wait(timeout=1.5)
+                p.wait(timeout=1.0)
             except Exception:
                 try:
                     p.kill()
                 except Exception:
                     pass
         destroy_unmusic_sinks()
+
+    def write(self, chunk):
+        with self._lock:
+            play_proc = self.play_proc
+        if not play_proc or play_proc.poll() is not None or not play_proc.stdin:
+            return
+        n_frames = chunk.shape[0]
+        for start in range(0, n_frames, self.micro):
+            play_proc.stdin.write(chunk[start:start + self.micro].tobytes())
+        play_proc.stdin.flush()
+
+    def close(self):
+        self.deactivate()
 
 
 class SoundDeviceBackend:
@@ -264,6 +315,12 @@ class SoundDeviceBackend:
         in_stream.start()
         self.out_stream.start()
         self.streams = [in_stream, self.out_stream]
+
+    def activate(self, target_sink=None):
+        return "sounddevice"
+
+    def deactivate(self):
+        pass
 
     def write(self, chunk):
         self.out_stream.write(chunk)

@@ -1,0 +1,7 @@
+apps/desktop-linux/*.py usr/share/unmusic/apps/desktop-linux/
+apps/desktop-linux/icons/* usr/share/unmusic/apps/desktop-linux/icons/
+packages/engine-core/*.py usr/share/unmusic/packages/engine-core/
+packages/engine-core/requirements.txt usr/share/unmusic/packages/engine-core/
+apps/desktop-linux/icons/unmusic.png usr/share/icons/hicolor/512x512/apps/
+debian/bin/unmusic usr/bin/
+debian/unmusic.desktop usr/share/applications/

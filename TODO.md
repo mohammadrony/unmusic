@@ -1,5 +1,11 @@
 # UnMusic - Release Roadmap
 
+## Current Release Status (November 29, 2026)
+- **GitHub v1.0.0:** Published with Linux, Windows, and macOS installers.
+- **Ubuntu App Center (Snap):** The stable-channel publish job completed successfully.
+- **Launchpad PPA:** Created, but it contains no packages yet. Local packaging work is uncommitted; see [docs/ppa-release.md](docs/ppa-release.md) for blockers and next steps.
+- **WinGet:** The v1.0.0 publish job failed; investigate before marking this channel complete.
+
 ## v1.0.0 - Cross-Platform Desktop & Open-Source Release (Linux, Windows, macOS)
 - [x] Real-time local AI vocal isolation (Hybrid Demucs: GPU CUDA/MPS 7.8s + CPU `bfloat16` 3.5s)
 - [x] Linux native GTK4 + Libadwaita app + PipeWire virtual speaker (`apps/desktop-linux/`)
@@ -9,10 +15,10 @@
 - [x] SemVer minor/major update check directly against PyPI `torchaudio`
 - [x] Build scripts for Linux (`.deb`, `.rpm`), Windows (`Setup.exe`), and macOS (`.dmg`)
 - [x] GitHub Actions CI (`.github/workflows/release.yml`) to auto-build and publish all 4 installers with install notes on any `v*` tag
-- [ ] Push `v1.0.0` tag to GitHub to trigger automated `.deb`, `.rpm`, `.exe`, and `.dmg` release build
-- [ ] Publish to **Ubuntu App Center** (`snapcraft login` as `mohammadrony` -> `snapcraft upload --release=stable`)
-- [ ] Publish to **Launchpad PPA** (`ppa:mohammadrony/unmusic`)
-- [ ] Submit to **WinGet** (`winget install UnMusic`) and **Homebrew Cask** (`brew install --cask unmusic`)
+- [x] Push the `v1.0.0` tag and publish the GitHub release with `.deb`, `.rpm`, `.exe`, and `.dmg` assets
+- [x] Publish to **Ubuntu App Center** (stable-channel Snap publish job succeeded)
+- [ ] Commit and verify the Launchpad source-package changes; install build/upload tools, configure a confirmed signing key, verify enabled Ubuntu series, then build and publish to **Launchpad PPA** (`ppa:mohammadrony/unmusic`)
+- [ ] Publish to **WinGet**, **Homebrew Cask**, and **Fedora COPR** (their package listings are not available yet)
 - [ ] Deploy promotional website (`apps/web/index.html`) to Cloudflare Pages
 
 ## v1.1 - Optional Strict Vocal AI Model

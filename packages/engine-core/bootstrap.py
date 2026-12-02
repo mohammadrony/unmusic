@@ -16,6 +16,7 @@ import urllib.request
 
 IS_WINDOWS = platform.system() == "Windows"
 IS_MACOS = platform.system() == "Darwin"
+UV_VERSION = "0.13.10"
 
 
 def get_data_dir():
@@ -95,14 +96,18 @@ def _ensure_uv(progress_cb=None):
                 "-ExecutionPolicy",
                 "Bypass",
                 "-Command",
-                "irm https://astral.sh/uv/install.ps1 | iex",
+                f"irm https://astral.sh/uv/{UV_VERSION}/install.ps1 | iex",
             ],
             check=True,
             **_subprocess_kwargs(),
         )
     else:
         subprocess.run(
-            ["sh", "-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"],
+            [
+                "sh",
+                "-c",
+                f"curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/{UV_VERSION}/install.sh | sh",
+            ],
             check=True,
             **_subprocess_kwargs(),
         )

@@ -64,39 +64,59 @@ def _load_and_warmup_model(device, win):
     return model, use_cpu_bf16
 
 
-def _start_cmd_thread(state, state_lock, active_event, stop_event, audio_q):
+def _drain_queue(q):
+    while not q.empty():
+        try:
+            q.get_nowait()
+        except queue.Empty:
+            break
+
+
+def _start_cmd_thread(backend, state, state_lock, active_event, stop_event, audio_q, out_q):
     def cmd_loop():
         try:
             for line in sys.stdin:
-                cmd = line.strip().upper()
-                if cmd == "ON":
-                    active_event.set()
-                elif cmd == "OFF":
+                raw = line.strip()
+                if not raw:
+                    continue
+                upper = raw.upper()
+                if upper == "ON" or upper.startswith("ON:"):
+                    target = raw.split(":", 1)[1].strip() if ":" in raw else None
+                    _drain_queue(audio_q)
+                    _drain_queue(out_q)
+                    sid = backend.activate(target_sink=target or None)
+                    if sid:
+                        active_event.set()
+                        print(f"ACTIVE:{sid}", flush=True)
+                    else:
+                        active_event.clear()
+                        print("ACTIVATE_FAILED", flush=True)
+                elif upper == "OFF":
                     active_event.clear()
-                    while not audio_q.empty():
-                        try:
-                            audio_q.get_nowait()
-                        except queue.Empty:
-                            break
-                elif cmd.startswith("GAIN:"):
+                    _drain_queue(audio_q)
+                    _drain_queue(out_q)
+                    backend.deactivate()
+                    print("INACTIVE", flush=True)
+                elif upper.startswith("GAIN:"):
                     try:
                         with state_lock:
-                            state["gain"] = max(0.5, min(3.0, float(cmd.split(":", 1)[1])))
+                            state["gain"] = max(0.5, min(3.0, float(upper.split(":", 1)[1])))
                     except ValueError:
                         pass
-                elif cmd.startswith("MIX:"):
+                elif upper.startswith("MIX:"):
                     try:
                         with state_lock:
-                            state["mix"] = max(0.0, min(1.0, float(cmd.split(":", 1)[1])))
+                            state["mix"] = max(0.0, min(1.0, float(upper.split(":", 1)[1])))
                     except ValueError:
                         pass
-                elif cmd.startswith("TONE:") or cmd.startswith("WHISTLE:"):
+                elif upper.startswith("TONE:") or upper.startswith("WHISTLE:"):
                     try:
                         with state_lock:
-                            state["tone"] = max(0.0, min(1.0, float(cmd.split(":", 1)[1])))
+                            state["tone"] = max(0.0, min(1.0, float(upper.split(":", 1)[1])))
                     except ValueError:
                         pass
-                elif cmd == "QUIT":
+                elif upper == "QUIT":
+                    active_event.clear()
                     stop_event.set()
                     break
         except Exception:
@@ -112,11 +132,7 @@ def _start_playback_thread(backend, out_q, active_event, stop_event):
             while not stop_event.is_set():
                 if not active_event.is_set():
                     primed = False
-                    while not out_q.empty():
-                        try:
-                            out_q.get_nowait()
-                        except queue.Empty:
-                            break
+                    _drain_queue(out_q)
                     time.sleep(0.02)
                     continue
 
@@ -131,11 +147,15 @@ def _start_playback_thread(backend, out_q, active_event, stop_event):
                 except queue.Empty:
                     continue
 
+                if not active_event.is_set():
+                    continue
+
                 try:
                     backend.write(chunk)
-                except BrokenPipeError:
-                    stop_event.set()
-                    break
+                except (BrokenPipeError, OSError):
+                    if active_event.is_set():
+                        primed = False
+                        time.sleep(0.05)
         except Exception:
             pass
 
@@ -205,7 +225,7 @@ def main():
 
     model, use_cpu_bf16 = _load_and_warmup_model(device, win)
     backend.start()
-    _start_cmd_thread(state, state_lock, active_event, stop_event, audio_q)
+    _start_cmd_thread(backend, state, state_lock, active_event, stop_event, audio_q, out_q)
     _start_playback_thread(backend, out_q, active_event, stop_event)
 
     ring = np.zeros((CHANNELS, win), dtype=np.float32)

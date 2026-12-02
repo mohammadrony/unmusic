@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 /usr/share/unmusic/apps/desktop-linux/unmusic_app.py "$@"

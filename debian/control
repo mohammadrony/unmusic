@@ -1,0 +1,26 @@
+Source: unmusic
+Section: sound
+Priority: optional
+Maintainer: Mohammad Rony <mohammadronyku@gmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/mohammadrony/unmusic
+Vcs-Git: https://github.com/mohammadrony/unmusic.git
+Vcs-Browser: https://github.com/mohammadrony/unmusic
+Rules-Requires-Root: no
+
+Package: unmusic
+Architecture: all
+Depends: ${misc:Depends},
+         python3,
+         python3-gi,
+         gir1.2-gtk-4.0,
+         gir1.2-adw-1,
+         gir1.2-ayatanaappindicator3-0.1,
+         pipewire-bin,
+         wireplumber,
+         curl,
+         ca-certificates
+Description: Pure human voice, free from instruments
+ Removes background music in real time from any app, leaving only the human
+ voice. Free, open source, and runs locally on your GPU or CPU.

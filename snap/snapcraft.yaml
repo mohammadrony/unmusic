@@ -21,6 +21,7 @@ apps:
     command: bin/unmusic
     extensions: [gnome]
     plugs:
+      - pipewire
       - audio-playback
       - audio-record
       - network
@@ -40,8 +41,12 @@ parts:
     override-build: |
       craftctl default
       mkdir -p "$CRAFT_PART_INSTALL/bin"
-      curl -LsSf https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz \
-        | tar -xz --strip-components=1 -C "$CRAFT_PART_INSTALL/bin" --wildcards '*/uv'
+      uv_archive="$CRAFT_PART_BUILD/uv.tar.gz"
+      curl --fail --location --proto '=https' --tlsv1.2 \
+        "https://releases.astral.sh/github/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-gnu.tar.gz" \
+        --output "$uv_archive"
+      echo "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c  $uv_archive" | sha256sum --check --status
+      tar -xzf "$uv_archive" --strip-components=1 -C "$CRAFT_PART_INSTALL/bin" --wildcards '*/uv'
       chmod 0755 "$CRAFT_PART_INSTALL/bin/uv"
       cat > "$CRAFT_PART_INSTALL/bin/unmusic" <<'EOF'
       #!/bin/sh

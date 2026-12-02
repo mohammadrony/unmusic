@@ -6,11 +6,13 @@ UnMusic Linux System Controller:
 """
 
 import os
+import queue
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -138,6 +140,20 @@ def ensure_gnome_global_shortcut():
         pass
 
 
+def check_pipewire_connection():
+    """Return (ok, error_detail) for host PipeWire/WirePlumber accessibility."""
+    res = run_cmd(["wpctl", "status"])
+    if res.returncode != 0:
+        err = (res.stderr or res.stdout or "").strip()
+        if os.environ.get("SNAP"):
+            return (
+                False,
+                "Snap cannot access PipeWire yet. Run: sudo snap connect unmusic:pipewire && sudo snap connect unmusic:audio-record",
+            )
+        return False, f"Could not connect to PipeWire ({err or 'audio service unavailable'})."
+    return True, ""
+
+
 def get_default_sink():
     res = run_cmd(["wpctl", "inspect", "@DEFAULT_AUDIO_SINK@"])
     if res.returncode != 0:
@@ -155,6 +171,8 @@ def find_real_hardware_sink():
     if sink_id and sink_name and sink_name != "unmusic_sink":
         return sink_id, sink_name
     res = run_cmd(["wpctl", "status"])
+    if res.returncode != 0:
+        return None, None
     in_sinks = False
     for line in res.stdout.splitlines():
         if "Sinks:" in line:
@@ -170,7 +188,7 @@ def find_real_hardware_sink():
                 sid = m.group(1)
                 insp = run_cmd(["wpctl", "inspect", sid])
                 nm = re.search(r'node\.name\s*=\s*"([^"]+)"', insp.stdout)
-                if nm:
+                if nm and nm.group(1) != "unmusic_sink":
                     return sid, nm.group(1)
     return None, None
 
@@ -187,6 +205,15 @@ def find_unmusic_sink_id():
     return None
 
 
+def destroy_unmusic_sinks():
+    for _ in range(10):
+        sid = find_unmusic_sink_id()
+        if not sid:
+            break
+        run_cmd(["pw-cli", "destroy", sid])
+        time.sleep(0.05)
+
+
 class UnMusicController:
     def __init__(self, device_pref="auto"):
         self.device_pref = device_pref
@@ -199,6 +226,36 @@ class UnMusicController:
         self.active = False
         self.device_label = "GPU"
         self.has_gpu = False
+        self._stdout_q = queue.Queue()
+        self._last_err = ""
+
+    def _start_io_threads(self, proc):
+        def _read_stdout():
+            try:
+                for line in proc.stdout:
+                    self._stdout_q.put(line.strip())
+            except Exception:
+                pass
+            finally:
+                # If the engine died unexpectedly while active, restore real speaker immediately
+                if self.active and self.proc is proc:
+                    self.active = False
+                    hw_id, _ = find_real_hardware_sink()
+                    if hw_id or self.orig_sink_id:
+                        run_cmd(["wpctl", "set-default", hw_id or self.orig_sink_id])
+                    destroy_unmusic_sinks()
+
+        def _read_stderr():
+            try:
+                for line in proc.stderr:
+                    txt = line.strip()
+                    if txt:
+                        self._last_err = txt
+            except Exception:
+                pass
+
+        threading.Thread(target=_read_stdout, daemon=True).start()
+        threading.Thread(target=_read_stderr, daemon=True).start()
 
     def send(self, line):
         if self.proc and self.proc.poll() is None and self.proc.stdin:
@@ -207,6 +264,20 @@ class UnMusicController:
                 self.proc.stdin.flush()
             except Exception:
                 pass
+
+    def _wait_for_prefix(self, prefixes, timeout=10.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if not self.proc or self.proc.poll() is not None:
+                return None
+            try:
+                line = self._stdout_q.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            for pfx in prefixes:
+                if line.startswith(pfx):
+                    return line
+        return None
 
     def preload(self, progress_cb=None, setup_cb=None):
         if self.ready and self.proc and self.proc.poll() is None:
@@ -218,6 +289,18 @@ class UnMusicController:
         for tool in ("wpctl", "pw-cli", "pw-cat"):
             if not shutil.which(tool):
                 return False, "Audio unavailable", "System audio service was not found. Please check your audio settings."
+
+        pw_ok, pw_err = check_pipewire_connection()
+        if not pw_ok:
+            return False, "Audio blocked", pw_err
+
+        # Clean up any leftover virtual sink from a previous crash before inspecting speakers
+        hw_id, hw_name = find_real_hardware_sink()
+        if hw_id:
+            _, cur_name = get_default_sink()
+            if cur_name == "unmusic_sink":
+                run_cmd(["wpctl", "set-default", hw_id])
+        destroy_unmusic_sinks()
 
         self.venv_python = bootstrap.resolve_venv_python(REPO_ROOT)
         if not self.venv_python:
@@ -236,18 +319,21 @@ class UnMusicController:
         if progress_cb:
             progress_cb("Starting...")
 
+        self._stdout_q = queue.Queue()
+        self._last_err = ""
         self.proc = subprocess.Popen(
             [self.venv_python, ENGINE_SCRIPT, "--target-sink", sink_name, "--device", self.device_pref],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
+        self._start_io_threads(self.proc)
 
-        deadline = time.time() + 60.0
+        deadline = time.time() + 120.0
         while time.time() < deadline:
             if self.proc.poll() is not None:
                 break
-            line = self.proc.stdout.readline()
-            if not line:
-                time.sleep(0.05)
+            try:
+                line = self._stdout_q.get(timeout=0.1)
+            except queue.Empty:
                 continue
             if line.startswith("GPU_AVAILABLE:"):
                 self.has_gpu = line.split(":", 1)[1].strip() == "1"
@@ -256,62 +342,80 @@ class UnMusicController:
                 self.device_label = "GPU" if dev in ("CUDA", "MPS") else "CPU"
                 if progress_cb:
                     progress_cb("Starting...")
-            elif "READY" in line:
+            elif line == "READY":
                 self.ready = True
                 break
 
         if not self.ready:
+            err = self._last_err
             self.shutdown()
-            return False, "Couldn't start", "Something went wrong while starting. Please tap Retry."
-
-        for _ in range(25):
-            self.unmusic_sink_id = find_unmusic_sink_id()
-            if self.unmusic_sink_id:
-                break
-            time.sleep(0.1)
-
-        if not self.unmusic_sink_id:
-            self.shutdown()
-            return False, "Audio error", "Could not create virtual PipeWire sink."
+            detail = f"Engine failed to start ({err}). Tap Retry." if err else "Something went wrong while starting. Please tap Retry."
+            return False, "Couldn't start", detail
 
         return True, f"Ready · {self.device_label}", ""
 
     def enable(self):
+        pw_ok, pw_err = check_pipewire_connection()
+        if not pw_ok:
+            return False, "Audio blocked", pw_err
+
         cur_hw_id, cur_hw_name = find_real_hardware_sink()
-        if cur_hw_id:
-            self.orig_sink_id = cur_hw_id
-        if cur_hw_name and cur_hw_name != self.orig_sink_name:
-            self.shutdown()
+        if not cur_hw_id or not cur_hw_name:
+            return False, "No speaker", "No speaker or headphones found. Connect audio and tap Retry."
+        self.orig_sink_id, self.orig_sink_name = cur_hw_id, cur_hw_name
 
         if not self.ready or not self.proc or self.proc.poll() is not None:
             ok, msg, detail = self.preload()
             if not ok:
                 return False, msg, detail
 
-        self.send("ON")
-        self.unmusic_sink_id = find_unmusic_sink_id() or self.unmusic_sink_id
-        if not self.unmusic_sink_id:
-            return False, "Audio error", "Virtual audio sink disappeared. Click Retry."
+        # Drain any stale stdout messages before sending ON
+        while not self._stdout_q.empty():
+            try:
+                self._stdout_q.get_nowait()
+            except queue.Empty:
+                break
 
-        for _ in range(10):
+        self.send(f"ON:{cur_hw_name}")
+        resp = self._wait_for_prefix(("ACTIVE:", "ACTIVATE_FAILED"), timeout=8.0)
+        if not resp or resp.startswith("ACTIVATE_FAILED"):
+            self.disable()
+            return False, "Audio error", "Could not create virtual PipeWire sink. Tap Retry."
+
+        self.unmusic_sink_id = resp.split(":", 1)[1].strip() or find_unmusic_sink_id()
+        if not self.unmusic_sink_id:
+            self.disable()
+            return False, "Audio error", "Virtual audio sink disappeared. Tap Retry."
+
+        switched = False
+        for _ in range(15):
             run_cmd(["wpctl", "set-default", self.unmusic_sink_id])
             time.sleep(0.1)
             _, cur_name = get_default_sink()
             if cur_name == "unmusic_sink":
+                switched = True
                 break
+
+        if not switched:
+            self.disable()
+            return False, "Audio error", "Could not route system audio to UnMusic. Tap Retry."
 
         self.active = True
         return True, f"Active · {self.device_label}", ""
 
     def disable(self):
+        self.active = False
         hw_id, _ = find_real_hardware_sink()
         if hw_id or self.orig_sink_id:
             run_cmd(["wpctl", "set-default", hw_id or self.orig_sink_id])
         self.send("OFF")
-        self.active = False
+        self._wait_for_prefix(("INACTIVE",), timeout=3.0)
+        destroy_unmusic_sinks()
+        self.unmusic_sink_id = None
         return True, f"Ready · {self.device_label}", ""
 
     def shutdown(self):
+        self.active = False
         hw_id, _ = find_real_hardware_sink()
         if hw_id or self.orig_sink_id:
             run_cmd(["wpctl", "set-default", hw_id or self.orig_sink_id])
@@ -329,8 +433,6 @@ class UnMusicController:
                     except Exception:
                         pass
             self.proc = None
-        sid = find_unmusic_sink_id()
-        if sid:
-            run_cmd(["pw-cli", "destroy", sid])
-        self.active = False
+        destroy_unmusic_sinks()
+        self.unmusic_sink_id = None
         self.ready = False
