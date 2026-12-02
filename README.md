@@ -32,19 +32,23 @@
 **Snap**
 ```bash
 sudo snap install unmusic
+sudo snap connect unmusic:pipewire
+sudo snap connect unmusic:audio-record
 ```
 
-**Ubuntu**
-
-The Launchpad PPA is being prepared and does not contain packages yet. Until it is published, install the Debian package from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest). Maintainer deployment status and steps are in [docs/ppa-release.md](docs/ppa-release.md).
+**Ubuntu (PPA)**
+```bash
+sudo add-apt-repository ppa:mohammadrony/unmusic
+sudo apt update && sudo apt install unmusic
+```
 
 **Debian**
 
-Download the `.deb` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest), then install it with `sudo apt install ./unmusic_1.0.0_all.deb`.
+Download the `.deb` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest), then install it with `sudo apt install ./unmusic_*_all.deb`.
 
 **Fedora**
 
-Fedora COPR is not published yet. Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and install it with `sudo dnf install ./unmusic-1.0.0-1.noarch.rpm`.
+Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and install it with `sudo dnf install ./unmusic-*.noarch.rpm`.
 
 ---
 
