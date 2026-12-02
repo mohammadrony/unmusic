@@ -94,11 +94,6 @@ jobs:
           body: |
             **Pure human voice, free from instruments.**
 
-            <p>
-              <img src="https://raw.githubusercontent.com/mohammadrony/unmusic/main/docs/screenshots/unmusic-off.png" alt="UnMusic Ready" width="260" />
-              <img src="https://raw.githubusercontent.com/mohammadrony/unmusic/main/docs/screenshots/unmusic-on.png" alt="UnMusic Active" width="260" />
-            </p>
-
             ### Downloads
             - **Linux (Debian/Ubuntu):** `unmusic_*_all.deb`
             - **Linux (Fedora/RHEL):** `unmusic-*.noarch.rpm`
