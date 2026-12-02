@@ -94,13 +94,7 @@ jobs:
           body: |
             **Pure human voice, free from instruments.**
 
-            ### Downloads
-            - **Linux (Debian/Ubuntu):** `unmusic_*_all.deb`
-            - **Linux (Fedora/RHEL):** `unmusic-*.noarch.rpm`
-            - **macOS (Apple Silicon):** `UnMusic-*-macOS-arm64.dmg`
-            - **Windows (64-bit):** `UnMusic-*-Setup.exe`
-
-            See the [README](https://github.com/mohammadrony/unmusic#install) for store installs, shortcuts, and known limitations.
+            See the [README](https://github.com/mohammadrony/unmusic#install) for install instructions and shortcuts.
 
   publish-snap:
     runs-on: ubuntu-latest
