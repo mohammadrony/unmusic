@@ -1,6 +1,11 @@
 name: Deploy Website & Direct Downloads (GitHub Pages)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/pages.yml"
   release:
     types: [published]
   workflow_dispatch:
