@@ -3,7 +3,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-$("$REPO_DIR/scripts/get-version.sh")}"
 PPA="${PPA:-ppa:mohammadrony/unmusic}"
 SERIES="${SERIES:-noble resolute stonking}"
 BUILD="${BUILD:-1}"

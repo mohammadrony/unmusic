@@ -17,8 +17,6 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-__version__ = "1.0.0"
-
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
@@ -38,6 +36,9 @@ from pipewire_controller import (  # noqa: E402
     write_pid_file,
 )
 from themes import THEMES, build_css  # noqa: E402
+from version import get_version  # noqa: E402
+
+__version__ = get_version()
 
 
 class UnMusicApp(Adw.Application):

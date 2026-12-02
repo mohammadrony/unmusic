@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="1.0.0"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="$("$ROOT/scripts/get-version.sh")"
 ARCH="$(uname -m)"
 
 cd "$ROOT"
@@ -21,6 +21,8 @@ for size in 16 32 64 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$ROOT/dist/unmusic.icns"
 
+printf '%s\n' "$VERSION" > "$ROOT/dist/VERSION"
+
 pyinstaller \
   --noconfirm \
   --clean \
@@ -29,6 +31,7 @@ pyinstaller \
   --icon "$ROOT/dist/unmusic.icns" \
   --osx-bundle-identifier "app.unmusic.desktop" \
   --add-data "$ROOT/packages/engine-core:engine-core" \
+  --add-data "$ROOT/dist/VERSION:engine-core" \
   --add-data "$ROOT/apps/desktop-linux/icons:icons" \
   "$ROOT/apps/desktop-cross/unmusic_desktop.py"
 

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """
-UnMusic v1.0.0 - Native Desktop App for Windows and macOS (PySide6 / Qt6).
+UnMusic - Native Desktop App for Windows and macOS (PySide6 / Qt6).
 Shares the exact AI engine and bootstrapper in packages/engine-core/.
 """
-
-__version__ = "1.0.0"
 
 import os
 import platform
@@ -59,6 +57,9 @@ if ENGINE_DIR not in sys.path:
 from bootstrap import bootstrap_runtime, check_minor_major_update, resolve_venv_python  # noqa: E402
 from global_hotkey import GlobalHotkeyManager  # noqa: E402
 from qt_themes import DARK_QSS, LIGHT_QSS  # noqa: E402
+from version import get_version  # noqa: E402
+
+__version__ = get_version()
 
 
 class EngineSignals(QObject):

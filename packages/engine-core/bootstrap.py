@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import urllib.request
 
+from version import get_version
+
 IS_WINDOWS = platform.system() == "Windows"
 IS_MACOS = platform.system() == "Darwin"
 UV_VERSION = "0.13.10"
@@ -206,7 +208,7 @@ def check_minor_major_update(venv_python):
 
         req = urllib.request.Request(
             "https://pypi.org/pypi/torchaudio/json",
-            headers={"User-Agent": "UnMusic/1.0.0"},
+            headers={"User-Agent": f"UnMusic/{get_version()}"},
         )
         with urllib.request.urlopen(req, timeout=3) as resp:
             data = json.loads(resp.read().decode("utf-8"))

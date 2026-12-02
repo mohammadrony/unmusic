@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="1.0.0"
+VERSION="$("$REPO_DIR/scripts/get-version.sh")"
 RELEASE="1"
 PKG_NAME="unmusic"
 OUT_DIR="$REPO_DIR/dist"
@@ -43,6 +43,7 @@ cp "${REPO_DIR}/apps/desktop-linux/"*.py %{buildroot}/usr/share/unmusic/apps/des
 cp "${REPO_DIR}/apps/desktop-linux/icons/"* %{buildroot}/usr/share/unmusic/apps/desktop-linux/icons/
 cp "${REPO_DIR}/packages/engine-core/"*.py %{buildroot}/usr/share/unmusic/packages/engine-core/
 cp "${REPO_DIR}/packages/engine-core/requirements.txt" %{buildroot}/usr/share/unmusic/packages/engine-core/
+printf '%s\n' "${VERSION}" > %{buildroot}/usr/share/unmusic/packages/engine-core/VERSION
 cp "${REPO_DIR}/apps/desktop-linux/icons/unmusic.png" %{buildroot}/usr/share/icons/hicolor/512x512/apps/unmusic.png
 
 cat > %{buildroot}/usr/bin/unmusic <<'BIN'
