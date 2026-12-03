@@ -55,14 +55,21 @@ Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmus
 <a id="macos"></a>
 ### macOS (Apple Silicon)
 
-Homebrew Cask is not published yet. Download and open the `.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest). Install [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole) and set system audio output to **BlackHole 2ch** before opening **UnMusic**.
+1. Download and open `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and drag **UnMusic** into **Applications**.
+2. Install the free [BlackHole 2ch](https://existential.audio/blackhole/) virtual audio driver (or run `brew install blackhole-2ch`).
+3. Open **System Settings → Sound → Output** and select **BlackHole 2ch**.
+4. Open **UnMusic**, wait for first-time setup to finish, and toggle **ON**. When finished, switch Sound Output back to your speakers or headphones.
 
 ---
 
 <a id="windows"></a>
-### Windows
+### Windows (64-bit)
 
-WinGet is not published yet. Download `UnMusic-1.0.0-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest). Install [VB-Cable](https://vb-audio.com/Cable/), set audio output to **CABLE Input**, then open **UnMusic**.
+1. Download and run `UnMusic-*-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
+2. Download the free [VB-Cable](https://vb-audio.com/Cable/) driver (`VBCABLE_Driver_Pack46.zip`) and **extract the full zip** into a folder (keep all `.inf` and `.sys` files together).
+3. Inside the extracted folder, right-click **`VBCABLE_Setup_x64.exe`** → **Run as administrator** → click **Install Driver**, then reboot Windows.
+4. Open **Settings → System → Sound** and set **Output device** to **`CABLE Input (VB-Audio Virtual Cable)`**.
+5. Open **UnMusic**, wait for first-time setup to finish, and toggle **ON**. When finished, toggle **OFF** and switch Sound Output back to your speakers or headphones.
 
 > Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 
