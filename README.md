@@ -90,7 +90,7 @@ Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmus
 ---
 
 <a id="architecture"></a>
-## Architecture & AI Model
+## Architecture
 
 UnMusic routes your system audio through a local virtual audio device, separates the human voice in real time on your GPU or CPU, and plays only the clean voice back to your speakers. Nothing is sent to the cloud.
 
@@ -110,7 +110,7 @@ Real-Time Local AI Engine (packages/engine-core/unmusic_engine.py)
 Your Speakers / Headphones
 ```
 
-### AI Model Download
+### AI Model
 - **Model:** Meta [Hybrid Demucs](https://github.com/facebookresearch/demucs) (`torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS`)
 - **Size:** ~319 MB (`hdemucs_high_trained.pt`)
 - **Direct model file:** [hdemucs_high_trained.pt](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt) ([PyTorch docs](https://pytorch.org/audio/stable/generated/torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS.html))
