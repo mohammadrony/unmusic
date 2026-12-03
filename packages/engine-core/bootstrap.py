@@ -40,14 +40,43 @@ def _venv_python_path(venv_dir):
     return os.path.join(venv_dir, "bin", "python")
 
 
+def _venv_ready(py_path):
+    """Return True only if the venv python exists and core AI deps are importable."""
+    if not os.path.exists(py_path):
+        return False
+    marker = os.path.join(os.path.dirname(os.path.dirname(py_path)), ".unmusic_ready")
+    if os.path.exists(marker):
+        return True
+    try:
+        deps = "import numpy, torch, torchaudio"
+        if IS_WINDOWS or IS_MACOS:
+            deps += ", sounddevice"
+        res = subprocess.run(
+            [py_path, "-c", deps],
+            timeout=15,
+            check=False,
+            **_subprocess_kwargs(),
+        )
+        if res.returncode == 0:
+            try:
+                with open(marker, "w", encoding="utf-8") as f:
+                    f.write("ok\n")
+            except OSError:
+                pass
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def resolve_venv_python(repo_root=None):
-    """Return path to an existing UnMusic venv python, preferring dev repo .venv if present."""
+    """Return path to a healthy UnMusic venv python, preferring dev repo .venv if present."""
     candidates = []
     if repo_root:
         candidates.append(_venv_python_path(os.path.join(repo_root, ".venv")))
     candidates.append(_venv_python_path(USER_VENV))
     for path in candidates:
-        if os.path.exists(path):
+        if _venv_ready(path):
             return path
     return None
 
@@ -122,6 +151,12 @@ def _ensure_uv(progress_cb=None):
 def bootstrap_runtime(progress_cb=None):
     """Install Python 3.14 + PyTorch (CUDA/MPS/CPU) + torchaudio + audio deps."""
     os.makedirs(DATA_DIR, exist_ok=True)
+    marker = os.path.join(USER_VENV, ".unmusic_ready")
+    if os.path.exists(marker):
+        try:
+            os.remove(marker)
+        except OSError:
+            pass
     uv = _ensure_uv(progress_cb)
 
     if progress_cb:
@@ -172,6 +207,11 @@ def bootstrap_runtime(progress_cb=None):
         check=True,
         **_subprocess_kwargs(),
     )
+
+    deps_check = "import numpy, torch, torchaudio" + (", sounddevice" if (IS_WINDOWS or IS_MACOS) else "")
+    subprocess.run([py, "-c", deps_check], check=True, **_subprocess_kwargs())
+    with open(marker, "w", encoding="utf-8") as f:
+        f.write("ok\n")
 
     if progress_cb:
         progress_cb("Ready!", 1.0)
