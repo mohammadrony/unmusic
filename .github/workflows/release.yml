@@ -51,6 +51,7 @@ jobs:
           name: unmusic-windows
           path: |
             dist/*.exe
+            dist/*.msix
             dist/*.zip
 
   build-macos:
