@@ -142,6 +142,16 @@ def ensure_gnome_global_shortcut():
 
 def check_pipewire_connection():
     """Return (ok, error_detail) for host PipeWire/WirePlumber accessibility."""
+    if os.environ.get("SNAP") and shutil.which("snapctl"):
+        missing = [
+            plug
+            for plug in ("pipewire", "audio-record")
+            if run_cmd(["snapctl", "is-connected", plug]).returncode != 0
+        ]
+        if missing:
+            cmds = " && ".join(f"sudo snap connect unmusic:{p}" for p in missing)
+            return False, f"Snap audio permission needed. Run: {cmds}"
+
     res = run_cmd(["wpctl", "status"])
     if res.returncode != 0:
         err = (res.stderr or res.stdout or "").strip()
