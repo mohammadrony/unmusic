@@ -58,7 +58,7 @@ Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmus
 1. Download and open `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and drag **UnMusic** into **Applications**.
 2. Install the free [BlackHole 2ch](https://existential.audio/blackhole/) virtual audio driver (or run `brew install blackhole-2ch`).
 3. Open **System Settings → Sound → Output** and select **BlackHole 2ch**.
-4. Open **UnMusic**, wait for first-time setup to finish, and toggle **ON**. When finished, switch Sound Output back to your speakers or headphones.
+4. Open **UnMusic** (if macOS blocks it on first launch, click **Done**, then open **System Settings → Privacy & Security → Open Anyway**), wait for first-time setup to finish, and toggle **ON**. When finished, switch Sound Output back to your speakers or headphones.
 
 ---
 
@@ -86,6 +86,37 @@ Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmus
 | **Voice Isolation** | `100%` | Instrument removal level |
 | **Voice Boost** | `115%` | Clean voice volume boost |
 | **Tone Filter** | `Min` | Extra filter for flutes and whistles |
+
+---
+
+<a id="architecture"></a>
+## Architecture & AI Model
+
+UnMusic routes your system audio through a local virtual audio device, separates the human voice in real time on your GPU or CPU, and plays only the clean voice back to your speakers. Nothing is sent to the cloud.
+
+```text
+Apps (YouTube, Browser, Players)
+        │
+        ▼
+Virtual Audio Device (Linux: PipeWire null sink | Windows: VB-Cable | macOS: BlackHole 2ch)
+        │
+        ▼
+Real-Time Local AI Engine (packages/engine-core/unmusic_engine.py)
+  ├─ Meta Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS, 4-stem separation -> vocals)
+  ├─ Tone Filter & Voice Boost (packages/engine-core/audio_dsp.py)
+  └─ Runs on CUDA GPU, Apple Silicon MPS, or CPU (bfloat16)
+        │
+        ▼
+Your Speakers / Headphones
+```
+
+### AI Model Download
+- **Model:** Meta [Hybrid Demucs](https://github.com/facebookresearch/demucs) (`torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS`)
+- **Size:** ~319 MB (`hdemucs_high_trained.pt`)
+- **Direct model file:** [hdemucs_high_trained.pt](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt) ([PyTorch docs](https://pytorch.org/audio/stable/generated/torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS.html))
+- **Cache path (automatic on first run):**
+  - Linux / macOS: `~/.cache/torch/hub/checkpoints/hdemucs_high_trained.pt`
+  - Windows: `%USERPROFILE%\.cache\torch\hub\checkpoints\hdemucs_high_trained.pt`
 
 ---
 
