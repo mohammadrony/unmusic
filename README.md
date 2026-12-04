@@ -46,48 +46,50 @@ sudo apt update && sudo apt install unmusic
 
 Download the `.deb` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest), then install it with `sudo apt install ./unmusic_*_all.deb`.
 
-**Fedora / RHEL / Rocky / AlmaLinux (Copr)**
+**Fedora (Copr)**
 ```bash
 sudo dnf copr enable mohammadrony/unmusic
 sudo dnf install unmusic
 ```
-Or download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and run `sudo dnf install ./unmusic-*.noarch.rpm`.
+Works on Fedora, RHEL, Rocky, and AlmaLinux. Direct `.rpm` installers are also in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 
 ---
 
 <a id="macos"></a>
 ### macOS (Apple Silicon)
 
-**Homebrew (CLI — installs UnMusic + BlackHole 2ch)**
+**Homebrew**
 ```bash
 brew install mohammadrony/tap/unmusic
 ```
+Installs UnMusic and BlackHole 2ch automatically.
 
-**Manual Installer**
-1. Download and open `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and drag **UnMusic** into **Applications**.
-2. Install the free [BlackHole 2ch](https://existential.audio/blackhole/) virtual audio driver (or run `brew install blackhole-2ch`).
+**Manual**
+1. Download `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and drag **UnMusic** to **Applications**.
+2. Install [BlackHole 2ch](https://existential.audio/blackhole/) (`brew install blackhole-2ch`).
 
-**First-Time Setup**
+**Setup**
 1. Open **System Settings → Sound → Output** and select **BlackHole 2ch**.
-2. Open **UnMusic** (if macOS blocks it on first launch, run `xattr -cr /Applications/UnMusic.app` or allow it in **System Settings → Privacy & Security → Open Anyway**), wait for first-time setup to finish, and toggle **ON**. When finished, switch Sound Output back to your speakers or headphones.
+2. Open **UnMusic** (if blocked on first launch, run `xattr -cr /Applications/UnMusic.app` or allow it in **Privacy & Security**), wait for setup, and toggle **ON**.
 
 ---
 
 <a id="windows"></a>
 ### Windows (64-bit)
 
-**PowerShell (CLI — installs UnMusic + VB-Cable)**
+**PowerShell**
 ```powershell
-irm https://raw.githubusercontent.com/mohammadrony/unmusic/main/scripts/install.ps1 | iex
+irm https://mohammadrony.github.io/unmusic/install.ps1 | iex
 ```
+Installs UnMusic and VB-Cable automatically.
 
-**Manual Installer**
+**Manual**
 1. Download and run `UnMusic-*-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
-2. Download the free [VB-Cable](https://vb-audio.com/Cable/) driver (`VBCABLE_Driver_Pack46.zip`), **extract the full zip**, right-click **`VBCABLE_Setup_x64.exe`** → **Run as administrator** → **Install Driver**, then reboot Windows.
+2. Download [VB-Cable](https://vb-audio.com/Cable/), extract the zip, run **`VBCABLE_Setup_x64.exe`** as administrator, click **Install Driver**, and reboot.
 
-**First-Time Setup**
+**Setup**
 1. Open **Settings → System → Sound** and set **Output device** to **`CABLE Input (VB-Audio Virtual Cable)`**.
-2. Open **UnMusic**, wait for first-time setup to finish, and toggle **ON**. When finished, toggle **OFF** and switch Sound Output back to your speakers or headphones.
+2. Open **UnMusic**, wait for setup, and toggle **ON**.
 
 > Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "apps/web/**"
+      - "scripts/install.ps1"
       - ".github/workflows/pages.yml"
   release:
     types: [published]
@@ -34,6 +35,7 @@ jobs:
         run: |
           mkdir -p _site/downloads
           cp -r apps/web/* _site/
+          cp scripts/install.ps1 _site/install.ps1
           TAG="$(gh release view --json tagName -q .tagName)"
           mkdir -p "_site/downloads/${TAG}"
           gh release download "$TAG" --pattern "UnMusic-*-Setup.exe" --dir "_site/downloads/${TAG}"

@@ -157,4 +157,76 @@ jobs:
             git push origin main
           fi
 
+  publish-ppa:
+    needs: [release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Publish to Ubuntu Launchpad PPA
+        env:
+          PPA_GPG_PRIVATE_KEY: ${{ secrets.PPA_GPG_PRIVATE_KEY }}
+          PPA_GPG_KEY_ID: ${{ secrets.PPA_GPG_KEY_ID }}
+          PPA_GPG_PASSPHRASE: ${{ secrets.PPA_GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$PPA_GPG_PRIVATE_KEY" ] || [ -z "$PPA_GPG_KEY_ID" ]; then
+            echo "PPA_GPG_PRIVATE_KEY or PPA_GPG_KEY_ID not set; skipping Launchpad PPA upload."
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y devscripts debhelper dput gnupg
+          mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
+          echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
+          echo "pinentry-mode loopback" >> ~/.gnupg/gpg.conf
+          gpgconf --kill gpg-agent || true
+          printf '%s\n' "$PPA_GPG_PRIVATE_KEY" | gpg --batch --import
+          if [ -n "$PPA_GPG_PASSPHRASE" ]; then
+            export DEBSIGN_PROGRAM="gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0"
+            printf '%s\n' "$PPA_GPG_PASSPHRASE" | PUBLISH=1 ./scripts/publish-ppa.sh
+          else
+            PUBLISH=1 ./scripts/publish-ppa.sh
+          fi
+
+  publish-msstore:
+    needs: [build-windows, release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: unmusic-windows
+          path: msstore-assets
+      - name: Check Microsoft Store secrets
+        id: check
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+        run: |
+          if ($env:MSSTORE_TENANT_ID -and $env:MSSTORE_CLIENT_ID -and $env:MSSTORE_CLIENT_SECRET -and $env:MSSTORE_SELLER_ID) {
+            "enabled=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "Microsoft Store API secrets not set; skipping automatic Store submission."
+            "enabled=false" >> $env:GITHUB_OUTPUT
+          }
+      - uses: microsoft/setup-msstore-cli@v1
+        if: steps.check.outputs.enabled == 'true'
+      - name: Publish MSIX to Microsoft Store
+        if: steps.check.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+        run: |
+          msstore reconfigure -t "$env:MSSTORE_TENANT_ID" -s "$env:MSSTORE_SELLER_ID" -c "$env:MSSTORE_CLIENT_ID" -cs "$env:MSSTORE_CLIENT_SECRET"
+          $msix = Get-ChildItem -Path msstore-assets -Filter "*.msix" | Select-Object -First 1
+          if (-not $msix) { throw "No .msix artifact found." }
+          msstore publish "$($msix.FullName)" -id 9NQ013C4TK05
+
 
