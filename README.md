@@ -58,21 +58,36 @@ Or download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/un
 <a id="macos"></a>
 ### macOS (Apple Silicon)
 
+**Homebrew (CLI — installs UnMusic + BlackHole 2ch)**
+```bash
+brew install mohammadrony/tap/unmusic
+```
+
+**Manual Installer**
 1. Download and open `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and drag **UnMusic** into **Applications**.
 2. Install the free [BlackHole 2ch](https://existential.audio/blackhole/) virtual audio driver (or run `brew install blackhole-2ch`).
-3. Open **System Settings → Sound → Output** and select **BlackHole 2ch**.
-4. Open **UnMusic** (if macOS blocks it on first launch, click **Done**, then open **System Settings → Privacy & Security → Open Anyway**), wait for first-time setup to finish, and toggle **ON**. When finished, switch Sound Output back to your speakers or headphones.
+
+**First-Time Setup**
+1. Open **System Settings → Sound → Output** and select **BlackHole 2ch**.
+2. Open **UnMusic** (if macOS blocks it on first launch, run `xattr -cr /Applications/UnMusic.app` or allow it in **System Settings → Privacy & Security → Open Anyway**), wait for first-time setup to finish, and toggle **ON**. When finished, switch Sound Output back to your speakers or headphones.
 
 ---
 
 <a id="windows"></a>
 ### Windows (64-bit)
 
+**PowerShell (CLI — installs UnMusic + VB-Cable)**
+```powershell
+irm https://raw.githubusercontent.com/mohammadrony/unmusic/main/scripts/install.ps1 | iex
+```
+
+**Manual Installer**
 1. Download and run `UnMusic-*-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
-2. Download the free [VB-Cable](https://vb-audio.com/Cable/) driver (`VBCABLE_Driver_Pack46.zip`) and **extract the full zip** into a folder (keep all `.inf` and `.sys` files together).
-3. Inside the extracted folder, right-click **`VBCABLE_Setup_x64.exe`** → **Run as administrator** → click **Install Driver**, then reboot Windows.
-4. Open **Settings → System → Sound** and set **Output device** to **`CABLE Input (VB-Audio Virtual Cable)`**.
-5. Open **UnMusic**, wait for first-time setup to finish, and toggle **ON**. When finished, toggle **OFF** and switch Sound Output back to your speakers or headphones.
+2. Download the free [VB-Cable](https://vb-audio.com/Cable/) driver (`VBCABLE_Driver_Pack46.zip`), **extract the full zip**, right-click **`VBCABLE_Setup_x64.exe`** → **Run as administrator** → **Install Driver**, then reboot Windows.
+
+**First-Time Setup**
+1. Open **Settings → System → Sound** and set **Output device** to **`CABLE Input (VB-Audio Virtual Cable)`**.
+2. Open **UnMusic**, wait for first-time setup to finish, and toggle **ON**. When finished, toggle **OFF** and switch Sound Output back to your speakers or headphones.
 
 > Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 
