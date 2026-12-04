@@ -83,4 +83,4 @@ On first launch, `bootstrap.py` automatically creates the isolated local AI runt
 
 Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) triggers GitHub Actions to build the installers, create or update the GitHub Release, and run the configured store-publishing jobs. Check each job's result; an individual store upload can fail while the installer builds succeed.
 
-Launchpad PPA packaging and upload steps are documented in [docs/ppa-release.md](docs/ppa-release.md). The PPA publisher requires committed sources, a confirmed local signing key, and the maintainer's explicit `PUBLISH=1` opt-in.
+Full release steps are in [docs/release-guide.md](docs/release-guide.md).
