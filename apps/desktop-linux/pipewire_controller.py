@@ -38,14 +38,18 @@ def is_autostart_enabled():
     return os.path.exists(AUTOSTART_FILE)
 
 
+def _app_command(flag):
+    if os.environ.get("SNAP"):
+        return f"/snap/bin/unmusic {flag}"
+    if os.path.exists("/usr/bin/unmusic"):
+        return f"/usr/bin/unmusic {flag}"
+    return f"/usr/bin/python3 {os.path.join(APP_DIR, 'unmusic_app.py')} {flag}"
+
+
 def set_autostart(enabled):
     if enabled:
         os.makedirs(AUTOSTART_DIR, exist_ok=True)
-        exec_cmd = (
-            "/usr/bin/unmusic --minimized"
-            if os.path.exists("/usr/bin/unmusic")
-            else f"/usr/bin/python3 {os.path.join(APP_DIR, 'unmusic_app.py')} --minimized"
-        )
+        exec_cmd = _app_command("--minimized")
         with open(AUTOSTART_FILE, "w", encoding="utf-8") as f:
             f.write(
                 "[Desktop Entry]\n"
@@ -128,11 +132,7 @@ def ensure_gnome_global_shortcut():
             arr = "[" + ", ".join(f"'{p}'" for p in existing) + "]"
             subprocess.run(["gsettings", "set", schema, "custom-keybindings", arr], check=False)
 
-        cmd = (
-            "/usr/bin/unmusic --toggle"
-            if os.path.exists("/usr/bin/unmusic")
-            else f"/usr/bin/python3 {os.path.join(APP_DIR, 'unmusic_app.py')} --toggle"
-        )
+        cmd = _app_command("--toggle")
         subprocess.run(["gsettings", "set", entry_schema, "name", "UnMusic Toggle"], check=False)
         subprocess.run(["gsettings", "set", entry_schema, "command", cmd], check=False)
         subprocess.run(["gsettings", "set", entry_schema, "binding", "<Alt>u"], check=False)
@@ -318,8 +318,13 @@ class UnMusicController:
                 if progress_cb:
                     progress_cb("Setting up...")
                 self.venv_python = bootstrap.bootstrap_runtime(progress_cb=setup_cb)
-            except Exception:
-                return False, "No internet", "Couldn't finish setup. Connect to the internet and tap Retry."
+            except Exception as exc:
+                err_text = str(exc).strip()
+                lower = err_text.lower()
+                if any(k in lower for k in ("network", "connection", "resolve", "dns", "timed out", "download", "ssl", "http")):
+                    return False, "No internet", "Couldn't finish setup. Connect to the internet and tap Retry."
+                detail = f"Setup failed ({err_text}). Tap Retry." if err_text else "Couldn't finish setup. Please tap Retry."
+                return False, "Setup failed", detail
 
         sink_id, sink_name = find_real_hardware_sink()
         if not sink_id or not sink_name:
@@ -333,7 +338,11 @@ class UnMusicController:
         self._last_err = ""
         self.proc = subprocess.Popen(
             [self.venv_python, ENGINE_SCRIPT, "--target-sink", sink_name, "--device", self.device_pref],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=bootstrap.venv_env(),
         )
         self._start_io_threads(self.proc)
 

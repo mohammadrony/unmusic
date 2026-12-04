@@ -19,6 +19,26 @@ from audio_dsp import BYTES_PER_FRAME, CHANNELS, SR
 IS_LINUX = platform.system() == "Linux"
 IS_WINDOWS = platform.system() == "Windows"
 VIRTUAL_OUT_KEYWORDS = ("cable input", "vb-audio", "blackhole", "unmusic")
+_PW_CAT_RAW_ARGS = None
+
+
+def _pw_cat_raw_args():
+    """Return ['--raw'] when pw-cat supports raw mode (PipeWire >= 1.2), else []."""
+    global _PW_CAT_RAW_ARGS
+    if _PW_CAT_RAW_ARGS is None:
+        try:
+            res = subprocess.run(
+                ["pw-cat", "--help"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            help_text = (res.stdout or "") + "\n" + (res.stderr or "")
+            _PW_CAT_RAW_ARGS = ["--raw"] if "--raw" in help_text else []
+        except Exception:
+            _PW_CAT_RAW_ARGS = []
+    return list(_PW_CAT_RAW_ARGS)
 
 
 def find_unmusic_sink_id():
@@ -168,9 +188,11 @@ class PipeWireBackend:
             subprocess.run(["wpctl", "set-mute", sid, "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             subprocess.run(["wpctl", "set-volume", sid, "1.0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
+            raw_args = _pw_cat_raw_args()
+
             rec_proc = subprocess.Popen(
                 [
-                    "pw-cat", "--record", "--raw",
+                    "pw-cat", "--record", *raw_args,
                     "--target", "unmusic_sink",
                     "-P", "stream.capture.sink=true",
                     "-P", "node.dont-reconnect=true",
@@ -186,7 +208,7 @@ class PipeWireBackend:
 
             play_proc = subprocess.Popen(
                 [
-                    "pw-cat", "--playback", "--raw",
+                    "pw-cat", "--playback", *raw_args,
                     "--target", self.target_sink,
                     "-P", f"target.object={self.target_sink}",
                     "-P", "node.dont-reconnect=true",
@@ -203,6 +225,11 @@ class PipeWireBackend:
             self.rec_proc = rec_proc
             self.play_proc = play_proc
             self.procs = [rec_proc, play_proc]
+
+            time.sleep(0.05)
+            if rec_proc.poll() is not None or play_proc.poll() is not None:
+                self._stop_streams_locked()
+                return None
 
             micro_bytes = self.micro * BYTES_PER_FRAME
 

@@ -22,6 +22,7 @@ build/
 target/
 *.spec
 !unmusic.spec
+*.snap
 
 # OS & Secrets
 .DS_Store

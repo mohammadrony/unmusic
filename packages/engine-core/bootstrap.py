@@ -27,11 +27,31 @@ def get_data_dir():
         return os.path.join(base, "UnMusic")
     if IS_MACOS:
         return os.path.expanduser("~/Library/Application Support/UnMusic")
+    snap_common = os.environ.get("SNAP_USER_COMMON")
+    if snap_common:
+        return os.path.join(snap_common, "unmusic")
     return os.path.expanduser("~/.local/share/unmusic")
 
 
 DATA_DIR = get_data_dir()
 USER_VENV = os.path.join(DATA_DIR, "venv")
+
+_PYTHON_ENV_KEYS = (
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "PYTHONSTARTUP",
+    "PYTHONUSERBASE",
+    "PYTHONEXECUTABLE",
+    "__PYVENV_LAUNCHER__",
+)
+
+
+def venv_env(base_env=None):
+    """Return an environment dict with host/Snap Python path overrides removed."""
+    env = dict(os.environ if base_env is None else base_env)
+    for key in _PYTHON_ENV_KEYS:
+        env.pop(key, None)
+    return env
 
 
 def _venv_python_path(venv_dir):
@@ -53,6 +73,7 @@ def _venv_ready(py_path):
             deps += ", sounddevice"
         res = subprocess.run(
             [py_path, "-c", deps],
+            env=venv_env(),
             timeout=15,
             check=False,
             **_subprocess_kwargs(),
@@ -82,10 +103,35 @@ def resolve_venv_python(repo_root=None):
 
 
 def _subprocess_kwargs():
-    kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    kwargs = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
     if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     return kwargs
+
+
+def _run_checked(cmd, env=None):
+    kwargs = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "check": False,
+    }
+    if env is not None:
+        kwargs["env"] = env
+    if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    res = subprocess.run(cmd, **kwargs)
+    if res.returncode != 0:
+        lines = [ln.strip() for ln in (res.stderr or "").splitlines() if ln.strip()]
+        cause_lines = [ln for ln in lines if ln.startswith(("error:", "cause:"))]
+        detail = "; ".join(cause_lines) if cause_lines else (lines[-1] if lines else f"exit code {res.returncode}")
+        raise RuntimeError(detail)
+    return res
 
 
 def _find_uv():
@@ -159,27 +205,24 @@ def bootstrap_runtime(progress_cb=None):
             pass
     uv = _ensure_uv(progress_cb)
 
+    env = venv_env()
+    env["UV_HTTP_TIMEOUT"] = "300"
+    snap_common = os.environ.get("SNAP_USER_COMMON")
+    if snap_common:
+        env["UV_PYTHON_INSTALL_DIR"] = os.path.join(snap_common, "uv", "python")
+
     if progress_cb:
         progress_cb("Setting up UnMusic...", 0.25)
-    subprocess.run(
-        [uv, "venv", "--python", "3.14", USER_VENV],
-        check=True,
-        **_subprocess_kwargs(),
-    )
+    if os.path.exists(USER_VENV):
+        shutil.rmtree(USER_VENV, ignore_errors=True)
+    _run_checked([uv, "venv", "--clear", "--python", "3.14", USER_VENV], env=env)
 
     py = _venv_python_path(USER_VENV)
-    env = os.environ.copy()
-    env["UV_HTTP_TIMEOUT"] = "300"
 
     if IS_MACOS:
         if progress_cb:
             progress_cb("Downloading voice engine...", 0.50)
-        subprocess.run(
-            [uv, "pip", "install", "--python", py, "torch", "torchaudio"],
-            env=env,
-            check=True,
-            **_subprocess_kwargs(),
-        )
+        _run_checked([uv, "pip", "install", "--python", py, "torch", "torchaudio"], env=env)
     else:
         has_nvidia = shutil.which("nvidia-smi") is not None
         index_url = (
@@ -189,11 +232,9 @@ def bootstrap_runtime(progress_cb=None):
         )
         if progress_cb:
             progress_cb("Downloading voice engine...", 0.50)
-        subprocess.run(
+        _run_checked(
             [uv, "pip", "install", "--python", py, "torch", "torchaudio", "--index-url", index_url],
             env=env,
-            check=True,
-            **_subprocess_kwargs(),
         )
 
     if progress_cb:
@@ -201,15 +242,10 @@ def bootstrap_runtime(progress_cb=None):
     extra_deps = ["numpy"]
     if IS_WINDOWS or IS_MACOS:
         extra_deps.append("sounddevice")
-    subprocess.run(
-        [uv, "pip", "install", "--python", py, *extra_deps],
-        env=env,
-        check=True,
-        **_subprocess_kwargs(),
-    )
+    _run_checked([uv, "pip", "install", "--python", py, *extra_deps], env=env)
 
     deps_check = "import numpy, torch, torchaudio" + (", sounddevice" if (IS_WINDOWS or IS_MACOS) else "")
-    subprocess.run([py, "-c", deps_check], check=True, **_subprocess_kwargs())
+    _run_checked([py, "-c", deps_check], env=env)
     with open(marker, "w", encoding="utf-8") as f:
         f.write("ok\n")
 
@@ -232,7 +268,13 @@ def check_minor_major_update(venv_python):
     Only flags Minor or Major bumps (ignores patch bumps like 2.11.0 -> 2.11.1).
     """
     try:
-        kwargs = {"capture_output": True, "text": True, "timeout": 5, "check": False}
+        kwargs = {
+            "capture_output": True,
+            "text": True,
+            "timeout": 5,
+            "check": False,
+            "env": venv_env(),
+        }
         if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         res = subprocess.run(

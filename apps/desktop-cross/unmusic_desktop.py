@@ -54,7 +54,7 @@ ICONS_DIR = (
 if ENGINE_DIR not in sys.path:
     sys.path.insert(0, ENGINE_DIR)
 
-from bootstrap import bootstrap_runtime, check_minor_major_update, resolve_venv_python  # noqa: E402
+from bootstrap import bootstrap_runtime, check_minor_major_update, resolve_venv_python, venv_env  # noqa: E402
 from global_hotkey import GlobalHotkeyManager  # noqa: E402
 from qt_themes import DARK_QSS, LIGHT_QSS  # noqa: E402
 from version import get_version  # noqa: E402
@@ -396,6 +396,7 @@ class UnMusicWindow(QMainWindow):
             "stderr": subprocess.STDOUT,
             "text": True,
             "bufsize": 1,
+            "env": venv_env(),
         }
         if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
