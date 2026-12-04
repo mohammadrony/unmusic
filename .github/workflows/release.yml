@@ -176,7 +176,7 @@ jobs:
             exit 0
           fi
           sudo apt-get update
-          sudo apt-get install -y devscripts debhelper dput gnupg
+          sudo apt-get install -y build-essential devscripts debhelper dput gnupg
           mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
           echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
           echo "pinentry-mode loopback" >> ~/.gnupg/gpg.conf
