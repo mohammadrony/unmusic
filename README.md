@@ -64,7 +64,7 @@ brew install mohammadrony/tap/unmusic
 ```
 Installs UnMusic and BlackHole 2ch automatically.
 
-**Manual**
+**Installer**
 1. Download `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and drag **UnMusic** to **Applications**.
 2. Install [BlackHole 2ch](https://existential.audio/blackhole/) (`brew install blackhole-2ch`).
 
@@ -83,7 +83,7 @@ irm https://mohammadrony.github.io/unmusic/install.ps1 | iex
 ```
 Installs UnMusic and VB-Cable automatically.
 
-**Manual**
+**Installer**
 1. Download and run `UnMusic-*-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 2. Download [VB-Cable](https://vb-audio.com/Cable/), extract the zip, run **`VBCABLE_Setup_x64.exe`** as administrator, click **Install Driver**, and reboot.
 
