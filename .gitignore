@@ -21,6 +21,7 @@ dist/
 build/
 target/
 *.spec
+!unmusic.spec
 
 # OS & Secrets
 .DS_Store

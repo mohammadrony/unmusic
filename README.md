@@ -14,7 +14,7 @@
     <a href="#macos">macOS</a> &nbsp;·&nbsp;
     <a href="#windows">Windows</a> &nbsp;·&nbsp;
     <a href="#controls">Controls</a> &nbsp;·&nbsp;
-    <a href="#known-limitations">Known Limitations</a>
+    <a href="#architecture">Architecture</a>
   </p>
   <p>
     <img src="docs/screenshots/unmusic-off.png" alt="UnMusic Ready" width="280" />
@@ -46,9 +46,12 @@ sudo apt update && sudo apt install unmusic
 
 Download the `.deb` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest), then install it with `sudo apt install ./unmusic_*_all.deb`.
 
-**Fedora**
-
-Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and install it with `sudo dnf install ./unmusic-*.noarch.rpm`.
+**Fedora / RHEL / Rocky / AlmaLinux (Copr)**
+```bash
+sudo dnf copr enable mohammadrony/unmusic
+sudo dnf install unmusic
+```
+Or download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and run `sudo dnf install ./unmusic-*.noarch.rpm`.
 
 ---
 
@@ -72,6 +75,12 @@ Download the `.rpm` from [GitHub Releases](https://github.com/mohammadrony/unmus
 5. Open **UnMusic**, wait for first-time setup to finish, and toggle **ON**. When finished, toggle **OFF** and switch Sound Output back to your speakers or headphones.
 
 > Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
+
+### From Source
+```bash
+git clone https://github.com/mohammadrony/unmusic.git && cd unmusic
+make deps && make install
+```
 
 ---
 
