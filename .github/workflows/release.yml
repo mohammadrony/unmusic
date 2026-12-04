@@ -181,11 +181,20 @@ jobs:
           echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
           echo "pinentry-mode loopback" >> ~/.gnupg/gpg.conf
           gpgconf --kill gpg-agent || true
-          printf '%s\n' "$PPA_GPG_PRIVATE_KEY" | gpg --batch --import
           if [ -n "$PPA_GPG_PASSPHRASE" ]; then
-            export DEBSIGN_PROGRAM="gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0"
-            printf '%s\n' "$PPA_GPG_PASSPHRASE" | PUBLISH=1 ./scripts/publish-ppa.sh
+            GPG_PASSFILE="$(mktemp)"
+            chmod 600 "$GPG_PASSFILE"
+            printf '%s' "$PPA_GPG_PASSPHRASE" > "$GPG_PASSFILE"
+            trap 'rm -f "$GPG_PASSFILE" /tmp/gpg-ci-sign.sh' EXIT
+            printf '%s\n' "$PPA_GPG_PRIVATE_KEY" | gpg --batch --yes --pinentry-mode loopback --passphrase-file "$GPG_PASSFILE" --import
+            cat > /tmp/gpg-ci-sign.sh <<EOF
+          #!/usr/bin/env bash
+          exec gpg --batch --yes --pinentry-mode loopback --passphrase-file "${GPG_PASSFILE}" "\$@"
+          EOF
+            chmod 700 /tmp/gpg-ci-sign.sh
+            DEBUILD_SIGNING_PROG="/tmp/gpg-ci-sign.sh" PUBLISH=1 ./scripts/publish-ppa.sh
           else
+            printf '%s\n' "$PPA_GPG_PRIVATE_KEY" | gpg --batch --yes --import
             PUBLISH=1 ./scripts/publish-ppa.sh
           fi
 

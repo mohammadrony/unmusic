@@ -96,7 +96,11 @@ unmusic (${package_version}) ${series}; urgency=medium
  -- ${MAINTAINER}  $(date -R)
 EOF
 
-  (cd "$source_dir" && debuild -S -sa -k"$KEY_ID")
+  if [[ -n "${DEBUILD_SIGNING_PROG:-}" ]]; then
+    (cd "$source_dir" && debuild -S -sa -k"$KEY_ID" -p"$DEBUILD_SIGNING_PROG")
+  else
+    (cd "$source_dir" && debuild -S -sa -k"$KEY_ID")
+  fi
   changes_file="$WORK/unmusic_${package_version}_source.changes"
   if [[ ! -f "$changes_file" ]]; then
     echo "Expected source changes file was not created: $changes_file" >&2
