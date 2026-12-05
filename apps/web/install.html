@@ -198,6 +198,19 @@
       color: var(--text);
     }
 
+    .card h3 {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .or-divider {
+      border: none;
+      border-top: 1px solid var(--divider);
+      margin: 18px 0;
+    }
+
     .badge {
       font-size: 0.72rem;
       font-weight: 600;
@@ -387,33 +400,36 @@ sudo dnf install unmusic</code></pre>
     <section id="windows" class="panel">
       <div class="card">
         <div class="card-head">
-          <h2>PowerShell (One-Line Install)</h2>
-          <span class="badge">Recommended</span>
+          <h2>Step 1: Install</h2>
+          <span class="badge">64-bit</span>
         </div>
+
+        <h3>PowerShell (Recommended)</h3>
+        <p style="margin-bottom:10px;">Open <strong>PowerShell as Administrator</strong> and run:</p>
         <div class="code-wrap">
           <pre><code>irm https://mohammadrony.github.io/unmusic/install.ps1 | iex</code></pre>
           <button class="copy-btn" type="button">Copy</button>
         </div>
-        <p class="note">Installs UnMusic and the free VB-Cable virtual audio driver automatically.</p>
-      </div>
+        <p class="note">Installs UnMusic + VB-Cable.</p>
 
-      <div class="card">
-        <div class="card-head">
-          <h2>Manual Installer (64-bit)</h2>
-        </div>
+        <hr class="or-divider" />
+
+        <h3>Manual</h3>
         <ol>
-          <li>Download and run <code>UnMusic-*-Setup.exe</code> from <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</li>
-          <li>Download <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>, extract the zip, run <strong>VBCABLE_Setup_x64.exe</strong> as administrator, click <strong>Install Driver</strong>, and reboot.</li>
+          <li>Run <code>UnMusic-*-Setup.exe</code> from <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</li>
+          <li>Install <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a> (<code>VBCABLE_Setup_x64.exe</code> as admin).</li>
         </ol>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h2>First-Time Setup</h2>
+          <h2>Step 2: Setup</h2>
+          <span class="badge">Required</span>
         </div>
         <ol>
-          <li>Open <strong>Settings -&gt; System -&gt; Sound</strong> and set <strong>Output device</strong> to <strong>CABLE Input (VB-Audio Virtual Cable)</strong>.</li>
-          <li>Open <strong>UnMusic</strong>, wait for setup to finish, and toggle <strong>ON</strong>.</li>
+          <li>Restart your PC.</li>
+          <li>Set <strong>Settings -&gt; System -&gt; Sound -&gt; Output</strong> to <strong>CABLE Input (VB-Audio Virtual Cable)</strong>.</li>
+          <li>Open <strong>UnMusic</strong> and toggle <strong>ON</strong>.</li>
         </ol>
       </div>
     </section>
@@ -422,33 +438,34 @@ sudo dnf install unmusic</code></pre>
     <section id="macos" class="panel">
       <div class="card">
         <div class="card-head">
-          <h2>Homebrew (Apple Silicon)</h2>
-          <span class="badge">Recommended</span>
+          <h2>Step 1: Install</h2>
+          <span class="badge">Apple Silicon</span>
         </div>
+
+        <h3>Homebrew (Recommended)</h3>
         <div class="code-wrap">
           <pre><code>brew install mohammadrony/tap/unmusic</code></pre>
           <button class="copy-btn" type="button">Copy</button>
         </div>
-        <p class="note">Installs UnMusic and BlackHole 2ch automatically.</p>
-      </div>
+        <p class="note">Installs UnMusic + BlackHole 2ch.</p>
 
-      <div class="card">
-        <div class="card-head">
-          <h2>Manual Installer (.dmg)</h2>
-        </div>
+        <hr class="or-divider" />
+
+        <h3>Manual</h3>
         <ol>
-          <li>Download <code>UnMusic-*-macOS-arm64.dmg</code> from <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> and drag <strong>UnMusic</strong> to <strong>Applications</strong>.</li>
-          <li>Install <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole 2ch</a> (<code>brew install blackhole-2ch</code>).</li>
+          <li>Install <code>UnMusic-*-macOS-arm64.dmg</code> from <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</li>
+          <li>Install <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole 2ch</a>.</li>
         </ol>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h2>First-Time Setup</h2>
+          <h2>Step 2: Setup</h2>
+          <span class="badge">Required</span>
         </div>
         <ol>
-          <li>Open <strong>System Settings -&gt; Sound -&gt; Output</strong> and select <strong>BlackHole 2ch</strong>.</li>
-          <li>Open <strong>UnMusic</strong> (if blocked on first launch, run <code>xattr -cr /Applications/UnMusic.app</code> or allow it in <strong>Privacy &amp; Security</strong>), wait for setup, and toggle <strong>ON</strong>.</li>
+          <li>Set <strong>System Settings -&gt; Sound -&gt; Output</strong> to <strong>BlackHole 2ch</strong>.</li>
+          <li>Open <strong>UnMusic</strong> (if blocked, run <code>xattr -cr /Applications/UnMusic.app</code> or allow in <strong>Privacy &amp; Security</strong>) and toggle <strong>ON</strong>.</li>
         </ol>
       </div>
     </section>

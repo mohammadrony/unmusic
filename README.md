@@ -67,38 +67,45 @@ Works on Fedora, RHEL, Rocky, and AlmaLinux. Direct `.rpm` installers are also i
 <a id="macos"></a>
 ### macOS (Apple Silicon)
 
-**Homebrew**
+#### Step 1: Install
+
+**Homebrew (Recommended)**
 ```bash
 brew install mohammadrony/tap/unmusic
 ```
-Installs UnMusic and BlackHole 2ch automatically.
+Installs UnMusic + BlackHole 2ch.
 
-**Installer**
-1. Download `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest) and drag **UnMusic** to **Applications**.
-2. Install [BlackHole 2ch](https://existential.audio/blackhole/) (`brew install blackhole-2ch`).
+**Manual**
+1. Install `UnMusic-*-macOS-arm64.dmg` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
+2. Install [BlackHole 2ch](https://existential.audio/blackhole/).
 
-**Setup**
-1. Open **System Settings → Sound → Output** and select **BlackHole 2ch**.
-2. Open **UnMusic** (if blocked on first launch, run `xattr -cr /Applications/UnMusic.app` or allow it in **Privacy & Security**), wait for setup, and toggle **ON**.
+#### Step 2: Setup
+1. Set **System Settings -> Sound -> Output** to **BlackHole 2ch**.
+2. Open **UnMusic** (if blocked, run `xattr -cr /Applications/UnMusic.app` or allow in **Privacy & Security**) and toggle **ON**.
 
 ---
 
 <a id="windows"></a>
 ### Windows (64-bit)
 
-**PowerShell**
+#### Step 1: Install
+
+**PowerShell (Recommended)**
+
+Open **PowerShell as Administrator** and run:
 ```powershell
 irm https://mohammadrony.github.io/unmusic/install.ps1 | iex
 ```
-Installs UnMusic and VB-Cable automatically.
+Installs UnMusic + VB-Cable.
 
-**Installer**
-1. Download and run `UnMusic-*-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
-2. Download [VB-Cable](https://vb-audio.com/Cable/), extract the zip, run **`VBCABLE_Setup_x64.exe`** as administrator, click **Install Driver**, and reboot.
+**Manual**
+1. Run `UnMusic-*-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
+2. Install [VB-Cable](https://vb-audio.com/Cable/) (`VBCABLE_Setup_x64.exe` as admin).
 
-**Setup**
-1. Open **Settings → System → Sound** and set **Output device** to **`CABLE Input (VB-Audio Virtual Cable)`**.
-2. Open **UnMusic**, wait for setup, and toggle **ON**.
+#### Step 2: Setup
+1. Restart your PC.
+2. Set **Settings -> System -> Sound -> Output** to **CABLE Input (VB-Audio Virtual Cable)**.
+3. Open **UnMusic** and toggle **ON**.
 
 > Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 

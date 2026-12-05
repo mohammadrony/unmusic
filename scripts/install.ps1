@@ -1,5 +1,12 @@
 $ErrorActionPreference = "Stop"
 
+$isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) {
+    Write-Host "Administrator mode is required to install UnMusic and VB-Cable. Requesting permission..." -ForegroundColor Yellow
+    Start-Process powershell -Verb RunAs -ArgumentList "-NoExit -NoProfile -ExecutionPolicy Bypass -Command `"irm https://mohammadrony.github.io/unmusic/install.ps1 | iex`""
+    return
+}
+
 Write-Host "Fetching latest UnMusic release..." -ForegroundColor Cyan
 $release = Invoke-RestMethod -Uri "https://api.github.com/repos/mohammadrony/unmusic/releases/latest" -Headers @{ "User-Agent" = "UnMusic-Installer" }
 $asset = $release.assets | Where-Object { $_.name -like "UnMusic-*-Setup.exe" } | Select-Object -First 1
