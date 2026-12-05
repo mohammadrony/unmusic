@@ -528,10 +528,24 @@ make deps && make install</code></pre>
       btn.addEventListener("click", () => activateTab(btn.dataset.tab, true));
     });
 
+    function detectOS() {
+      const ua = (navigator.userAgent || "").toLowerCase();
+      const platform = (
+        (navigator.userAgentData && navigator.userAgentData.platform) ||
+        navigator.platform ||
+        ua
+      ).toLowerCase();
+      if (/android|iphone|ipad|ipod/.test(ua)) return "windows";
+      if (platform.includes("win")) return "windows";
+      if (platform.includes("mac")) return "macos";
+      if (platform.includes("linux")) return "linux";
+      return "windows";
+    }
+
     const initial = location.hash.replace("#", "").toLowerCase();
-    activateTab(initial || "linux", false);
+    activateTab(initial || detectOS(), false);
     window.addEventListener("hashchange", () => {
-      activateTab(location.hash.replace("#", "").toLowerCase(), false);
+      activateTab(location.hash.replace("#", "").toLowerCase() || detectOS(), false);
     });
 
     document.querySelectorAll(".copy-btn").forEach((btn) => {
