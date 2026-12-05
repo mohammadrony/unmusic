@@ -41,7 +41,27 @@ def main():
     item_toggle.connect("activate", lambda _: send("TOGGLE"))
     menu.append(item_toggle)
 
+    item_vol = Gtk.MenuItem(label="Volume")
+    vol_menu = Gtk.Menu()
+    for lbl, pct in (
+        ("Mute (0%)", 0),
+        ("50%", 50),
+        ("100%", 100),
+        ("115% (Default)", 115),
+        ("150%", 150),
+        ("200%", 200),
+    ):
+        v_item = Gtk.MenuItem(label=lbl)
+        v_item.connect("activate", lambda _w, p=pct: send(f"VOLUME:{p}"))
+        vol_menu.append(v_item)
+    item_vol.set_submenu(vol_menu)
+    menu.append(item_vol)
+
     menu.append(Gtk.SeparatorMenuItem())
+
+    item_show = Gtk.MenuItem(label="Show / Hide Window")
+    item_show.connect("activate", lambda _: send("SHOW_HIDE"))
+    menu.append(item_show)
 
     item_autostart = Gtk.CheckMenuItem(label="Start on Startup")
     autostart_guard = [False]
@@ -53,10 +73,6 @@ def main():
 
     item_autostart.connect("toggled", on_autostart_toggled)
     menu.append(item_autostart)
-
-    item_show = Gtk.MenuItem(label="Show / Hide Window")
-    item_show.connect("activate", lambda _: send("SHOW_HIDE"))
-    menu.append(item_show)
 
     menu.append(Gtk.SeparatorMenuItem())
 

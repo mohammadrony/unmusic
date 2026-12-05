@@ -30,20 +30,20 @@ IS_WINDOWS = platform.system() == "Windows"
 
 MICRO = int(SR * 0.05)  # 50 ms micro-block
 
-# UVR_MDXNET_1_9703.onnx parameters (from official UVR5 model_data.json)
-MDX_N_FFT = 6144
+# UVR-MDX-NET-Voc_FT.onnx parameters (from official UVR5 model_data.json)
+MDX_N_FFT = 7680
 MDX_HOP = 1024
-MDX_DIM_F = 2048
+MDX_DIM_F = 3072
 MDX_DIM_T = 256
 MDX_CHUNK = MDX_HOP * (MDX_DIM_T - 1)  # 261,120 samples (~5.92s context)
-MDX_COMPENSATE = 1.03
+MDX_COMPENSATE = 1.021
 MDX_WIN = np.hanning(MDX_N_FFT + 1)[:-1].astype(np.float32)
 MDX_WIN_SQ = MDX_WIN * MDX_WIN
 
 # Streaming overlap-add config: (hop_frames, lookahead_sec, xfade_sec)
 # hop is an exact multiple of MDX_HOP (1024) so STFT frames can be shifted incrementally
-GPU_CFG = (10, 0.12, 0.08)  # 10 * 1024 = 0.23s hop (~0.40s total latency)
-CPU_CFG = (52, 0.15, 0.10)  # 52 * 1024 = 1.21s hop
+GPU_CFG = (14, 0.35, 0.14)  # 14 * 1024 = 0.325s hop, 0.35s lookahead for smooth vocals
+CPU_CFG = (108, 0.35, 0.15)  # 108 * 1024 = 2.51s hop, smooth real-time CPU execution
 
 GPU_PROVIDERS = ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider")
 
@@ -83,9 +83,9 @@ def _mdx_stft_update(wav, spec_buf, hop_frames):
         spec_buf[0, 2, :, f_start:f_end] = spec[1].real
         spec_buf[0, 3, :, f_start:f_end] = spec[1].imag
 
-    # Recompute left reflect boundary (3 frames) + new tail frames + right reflect boundary (3 frames)
-    _fill_frames(0, 3)
-    tail_start = max(3, MDX_DIM_T - hop_frames - 3)
+    # Recompute left reflect boundary (4 frames for N_FFT=7680) + new tail + right reflect boundary
+    _fill_frames(0, 4)
+    tail_start = max(4, MDX_DIM_T - hop_frames - 4)
     _fill_frames(tail_start, MDX_DIM_T)
     return spec_buf
 
@@ -132,8 +132,7 @@ def _load_and_warmup_model(providers, dev_label):
     opts.inter_op_num_threads = 1
     opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     if dev_label == "cpu":
-        # 6 threads hits the sweet spot on multi-core CPUs without thread contention
-        opts.intra_op_num_threads = min(6, max(2, (os.cpu_count() or 4) // 2))
+        opts.intra_op_num_threads = max(1, os.cpu_count() or 4)
 
     print(f"LOADING_MODEL:{dev_label}", flush=True)
     sess = ort.InferenceSession(MODEL_PATH, sess_options=opts, providers=providers)
@@ -179,7 +178,7 @@ def _start_cmd_thread(backend, state, state_lock, active_event, stop_event, audi
                 elif upper.startswith("GAIN:"):
                     try:
                         with state_lock:
-                            state["gain"] = max(0.5, min(3.0, float(upper.split(":", 1)[1])))
+                            state["gain"] = max(0.0, min(3.0, float(upper.split(":", 1)[1])))
                     except ValueError:
                         pass
                 elif upper.startswith("MIX:"):
@@ -352,7 +351,7 @@ def main():
             with state_lock:
                 gain, mix, tone = state["gain"], state["mix"], state["tone"]
 
-            if float(np.sqrt(np.mean(ring * ring))) < 1e-5:
+            if gain <= 1e-4 or float(np.sqrt(np.mean(ring * ring))) < 1e-5:
                 spec_buf.fill(0.0)
                 out_block = np.zeros((CHANNELS, hop), dtype=np.float32)
                 out_block[:, :xfade] = prev_tail * fade_out

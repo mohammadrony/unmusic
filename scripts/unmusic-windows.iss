@@ -21,7 +21,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
-Name: "startup"; Description: "Start UnMusic automatically when Windows starts"; GroupDescription: "Startup:"; Flags: unchecked
+Name: "startup"; Description: "Start UnMusic automatically when Windows starts"; GroupDescription: "Startup:"
 
 [Files]
 Source: "..\dist\UnMusic\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

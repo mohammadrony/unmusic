@@ -6,6 +6,7 @@ Shares the exact AI engine and bootstrapper in packages/engine-core/.
 
 import os
 import platform
+import plistlib
 import subprocess
 import sys
 import threading
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMenu,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QSlider,
@@ -60,6 +62,112 @@ from qt_themes import DARK_QSS, LIGHT_QSS  # noqa: E402
 from version import get_version  # noqa: E402
 
 __version__ = get_version()
+
+MACOS_LAUNCH_AGENT = os.path.expanduser("~/Library/LaunchAgents/app.unmusic.desktop.plist")
+MACOS_AUTOSTART_MARKER = os.path.expanduser("~/Library/Application Support/UnMusic/.autostart_init")
+WIN_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def _win_startup_lnk():
+    appdata = os.environ.get("APPDATA", "")
+    if not appdata:
+        return ""
+    return os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "UnMusic.lnk")
+
+
+def _app_launch_args():
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    return [sys.executable, os.path.abspath(__file__)]
+
+
+def is_autostart_enabled():
+    if IS_MACOS:
+        return os.path.isfile(MACOS_LAUNCH_AGENT)
+    if IS_WINDOWS:
+        lnk = _win_startup_lnk()
+        if lnk and os.path.isfile(lnk):
+            return True
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WIN_RUN_KEY, 0, winreg.KEY_READ) as key:
+                winreg.QueryValueEx(key, "UnMusic")
+                return True
+        except OSError:
+            return False
+    return False
+
+
+def set_autostart(enabled):
+    if IS_MACOS:
+        try:
+            if enabled:
+                os.makedirs(os.path.dirname(MACOS_LAUNCH_AGENT), exist_ok=True)
+                plist_data = {
+                    "Label": "app.unmusic.desktop",
+                    "ProgramArguments": _app_launch_args(),
+                    "RunAtLoad": True,
+                    "KeepAlive": False,
+                }
+                with open(MACOS_LAUNCH_AGENT, "wb") as f:
+                    plistlib.dump(plist_data, f)
+            elif os.path.isfile(MACOS_LAUNCH_AGENT):
+                os.remove(MACOS_LAUNCH_AGENT)
+            return True
+        except Exception:
+            return False
+    elif IS_WINDOWS:
+        ok = False
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WIN_RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                if enabled:
+                    args = _app_launch_args()
+                    cmd = f'"{args[0]}"' if len(args) == 1 else f'"{args[0]}" "{args[1]}"'
+                    winreg.SetValueEx(key, "UnMusic", 0, winreg.REG_SZ, cmd)
+                else:
+                    try:
+                        winreg.DeleteValue(key, "UnMusic")
+                    except FileNotFoundError:
+                        pass
+            ok = True
+        except Exception:
+            pass
+        if not enabled:
+            lnk = _win_startup_lnk()
+            if lnk and os.path.isfile(lnk):
+                try:
+                    os.remove(lnk)
+                except OSError:
+                    pass
+        return ok
+    return False
+
+
+def ensure_default_macos_autostart(parent=None):
+    """Enable macOS Login Item once on first launch; prompt with Login Items fallback if blocked."""
+    if not IS_MACOS or os.path.exists(MACOS_AUTOSTART_MARKER):
+        return
+    os.makedirs(os.path.dirname(MACOS_AUTOSTART_MARKER), exist_ok=True)
+    ok = set_autostart(True)
+    try:
+        with open(MACOS_AUTOSTART_MARKER, "w", encoding="utf-8") as f:
+            f.write("1\n")
+    except Exception:
+        pass
+    if not ok and parent is not None:
+        box = QMessageBox(parent)
+        box.setWindowTitle("Start UnMusic on Login")
+        box.setText("Add UnMusic to macOS Login Items so it starts automatically after reboot.")
+        open_btn = box.addButton("Open Login Items", QMessageBox.AcceptRole)
+        box.addButton("Later", QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() == open_btn:
+            subprocess.Popen(
+                ["open", "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
 
 class EngineSignals(QObject):
@@ -282,11 +390,11 @@ class UnMusicWindow(QMainWindow):
         self.iso_slider.valueChanged.connect(self._on_mix_changed)
         sc_lay.addWidget(self.iso_slider)
 
-        # Voice Boost
+        # Volume (0% = Muted, 100% = Normal, 115% = Default Boost)
         boost_head = QHBoxLayout()
-        boost_lbl = QLabel("Voice Boost")
+        boost_lbl = QLabel("Volume")
         boost_lbl.setObjectName("sectionLabel")
-        self.boost_val = QLabel("1.15x")
+        self.boost_val = QLabel("115%")
         self.boost_val.setObjectName("valLabel")
         boost_head.addWidget(boost_lbl)
         boost_head.addStretch()
@@ -294,7 +402,7 @@ class UnMusicWindow(QMainWindow):
         sc_lay.addLayout(boost_head)
 
         self.boost_slider = QSlider(Qt.Horizontal)
-        self.boost_slider.setRange(80, 240)
+        self.boost_slider.setRange(0, 220)
         self.boost_slider.setValue(115)
         self.boost_slider.valueChanged.connect(self._on_gain_changed)
         sc_lay.addWidget(self.boost_slider)
@@ -323,6 +431,7 @@ class UnMusicWindow(QMainWindow):
         layout.addWidget(sliders_card)
 
     def _build_tray(self):
+        ensure_default_macos_autostart(self)
         self.tray = QSystemTrayIcon(self)
         self._update_tray_icon()
 
@@ -331,9 +440,30 @@ class UnMusicWindow(QMainWindow):
         self.tray_toggle_act.triggered.connect(self._toggle_active)
         menu.addAction(self.tray_toggle_act)
 
-        show_act = QAction("Show Window", self)
-        show_act.triggered.connect(self._show_window)
+        vol_menu = menu.addMenu("Volume")
+        for lbl, pct in (
+            ("Mute (0%)", 0),
+            ("50%", 50),
+            ("100%", 100),
+            ("115% (Default)", 115),
+            ("150%", 150),
+            ("200%", 200),
+        ):
+            act = QAction(lbl, self)
+            act.triggered.connect(lambda _checked=False, p=pct: self.boost_slider.setValue(p))
+            vol_menu.addAction(act)
+
+        menu.addSeparator()
+
+        show_act = QAction("Show / Hide Window", self)
+        show_act.triggered.connect(self._toggle_window_visibility)
         menu.addAction(show_act)
+
+        self.tray_autostart_act = QAction("Start on Startup", self)
+        self.tray_autostart_act.setCheckable(True)
+        self.tray_autostart_act.setChecked(is_autostart_enabled())
+        self.tray_autostart_act.toggled.connect(set_autostart)
+        menu.addAction(self.tray_autostart_act)
 
         menu.addSeparator()
 
@@ -562,7 +692,7 @@ class UnMusicWindow(QMainWindow):
 
     def _on_gain_changed(self, value):
         gain = value / 100.0
-        self.boost_val.setText(f"{gain:.2f}x")
+        self.boost_val.setText("Muted" if value == 0 else f"{value}%")
         self._send_cmd(f"GAIN:{gain:.2f}")
 
     def _set_tone_mode(self, val):
@@ -579,10 +709,13 @@ class UnMusicWindow(QMainWindow):
 
     def _on_tray_activated(self, reason):
         if reason == QSystemTrayIcon.Trigger:
-            if self.isVisible():
-                self.hide()
-            else:
-                self._show_window()
+            self._toggle_window_visibility()
+
+    def _toggle_window_visibility(self):
+        if self.isVisible():
+            self.hide()
+        else:
+            self._show_window()
 
     def _show_window(self):
         self.show()

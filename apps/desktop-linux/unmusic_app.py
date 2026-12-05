@@ -121,6 +121,15 @@ class UnMusicApp(Adw.Application):
             else:
                 self.win.set_visible(True)
                 self.win.present()
+        elif cmd.startswith("VOLUME:"):
+            try:
+                pct = max(0, min(220, int(cmd.split(":", 1)[1])))
+                if getattr(self, "vol_scale", None) is not None:
+                    self.vol_scale.set_value(pct)
+                else:
+                    self.ctrl.send(f"GAIN:{pct / 100.0:.2f}")
+            except ValueError:
+                pass
         elif cmd == "QUIT":
             self._full_cleanup()
             self.quit()
@@ -271,7 +280,16 @@ class UnMusicApp(Adw.Application):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         card.add_css_class("control-card")
         card.append(self._make_slider("Voice Isolation", 0, 100, 100, lambda v: f"{int(v)}%", lambda v: self.ctrl.send(f"MIX:{v / 100.0:.2f}")))
-        card.append(self._make_slider("Voice Boost", 100, 220, 115, lambda v: f"{int(v)}%", lambda v: self.ctrl.send(f"GAIN:{v / 100.0:.2f}")))
+        vol_box, self.vol_scale = self._make_slider(
+            "Volume",
+            0,
+            220,
+            115,
+            lambda v: "Muted" if int(v) == 0 else f"{int(v)}%",
+            lambda v: self.ctrl.send(f"GAIN:{v / 100.0:.2f}"),
+            return_scale=True,
+        )
+        card.append(vol_box)
 
         sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
         sep.set_margin_top(2)
@@ -353,7 +371,7 @@ class UnMusicApp(Adw.Application):
             win.set_visible(False)
         self._start_warmup()
 
-    def _make_slider(self, title, lo, hi, initial, fmt_fn, on_change):
+    def _make_slider(self, title, lo, hi, initial, fmt_fn, on_change, return_scale=False):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         lbl = Gtk.Label(label=title, xalign=0)
@@ -370,7 +388,7 @@ class UnMusicApp(Adw.Application):
         scale.set_value(initial)
         scale.connect("value-changed", lambda s: (val_lbl.set_text(fmt_fn(s.get_value())), on_change(s.get_value())))
         box.append(scale)
-        return box
+        return (box, scale) if return_scale else box
 
     def _set_pill(self, text, state_cls=None):
         self.status_pill.set_text(text)

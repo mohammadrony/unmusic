@@ -51,6 +51,62 @@ def find_unmusic_sink_id():
     return None
 
 
+def find_sink_id_by_name(node_name):
+    if not node_name:
+        return None
+    res = subprocess.run(["wpctl", "status"], capture_output=True, text=True, check=False)
+    in_audio = False
+    in_sinks = False
+    candidate_ids = []
+    for line in res.stdout.splitlines():
+        if re.match(r"^Audio\b", line):
+            in_audio = True
+            continue
+        if in_audio and re.match(r"^(Video|Settings)\b", line):
+            break
+        if in_audio and "Sinks:" in line:
+            in_sinks = True
+            continue
+        if in_sinks and ("Sources:" in line or "Filters:" in line or "Streams:" in line):
+            in_sinks = False
+            continue
+        if in_sinks:
+            m = re.search(r"(\d+)\.\s+", line)
+            if m:
+                candidate_ids.append(m.group(1))
+    for sid in candidate_ids:
+        insp = subprocess.run(["wpctl", "inspect", sid], capture_output=True, text=True, check=False)
+        if f'node.name = "{node_name}"' in insp.stdout:
+            return sid
+    return None
+
+
+def _get_wpctl_volume(sink_id):
+    res = subprocess.run(["wpctl", "get-volume", sink_id], capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        return None
+    m = re.search(r"Volume:\s*([0-9.]+)", res.stdout)
+    if not m:
+        return None
+    muted = "[MUTED]" in res.stdout
+    return m.group(1), muted
+
+
+def _set_wpctl_volume(sink_id, vol_str, muted):
+    subprocess.run(
+        ["wpctl", "set-volume", sink_id, vol_str],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    subprocess.run(
+        ["wpctl", "set-mute", sink_id, "1" if muted else "0"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
 def destroy_unmusic_sinks():
     if not IS_LINUX:
         return
@@ -184,9 +240,12 @@ class PipeWireBackend:
                 return None
 
             self.sink_id = sid
-            # Ensure the virtual sink is never muted or at 0% volume
-            subprocess.run(["wpctl", "set-mute", sid, "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-            subprocess.run(["wpctl", "set-volume", sid, "1.0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            hw_sid = find_sink_id_by_name(self.target_sink)
+            init_vol = _get_wpctl_volume(hw_sid) if hw_sid else None
+            if init_vol:
+                _set_wpctl_volume(sid, init_vol[0], init_vol[1])
+            else:
+                _set_wpctl_volume(sid, "1.0", False)
 
             raw_args = _pw_cat_raw_args()
 
@@ -249,6 +308,21 @@ class PipeWireBackend:
                     self.audio_q.put(block)
 
             threading.Thread(target=reader_loop, daemon=True).start()
+
+            if hw_sid:
+                def volume_sync_loop():
+                    last_state = _get_wpctl_volume(sid)
+                    while not self.stop_event.is_set() and self._session_id == session_id:
+                        time.sleep(0.15)
+                        cur = _get_wpctl_volume(sid)
+                        if cur is None:
+                            break
+                        if cur != last_state:
+                            _set_wpctl_volume(hw_sid, cur[0], cur[1])
+                            last_state = cur
+
+                threading.Thread(target=volume_sync_loop, daemon=True).start()
+
             return sid
 
     def deactivate(self):
