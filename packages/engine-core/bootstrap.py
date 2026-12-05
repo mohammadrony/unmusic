@@ -41,7 +41,7 @@ def get_data_dir():
         return os.path.join(base, "UnMusic")
     if IS_MACOS:
         return os.path.expanduser("~/Library/Application Support/UnMusic")
-    snap_common = os.environ.get("SNAP_USER_COMMON")
+    snap_common = os.environ.get("SNAP_USER_COMMON") if os.environ.get("SNAP_NAME") == "unmusic" else None
     if snap_common:
         return os.path.join(snap_common, "unmusic")
     return os.path.expanduser("~/.local/share/unmusic")
@@ -341,7 +341,7 @@ def bootstrap_runtime(progress_cb=None):
     env = venv_env()
     env["UV_HTTP_TIMEOUT"] = "180"
     env.setdefault("UV_CACHE_DIR", os.path.join(DATA_DIR, "uv-cache"))
-    snap_common = os.environ.get("SNAP_USER_COMMON")
+    snap_common = os.environ.get("SNAP_USER_COMMON") if os.environ.get("SNAP_NAME") == "unmusic" else None
     if snap_common:
         env["UV_PYTHON_INSTALL_DIR"] = os.path.join(snap_common, "uv", "python")
 

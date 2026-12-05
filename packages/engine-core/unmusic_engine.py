@@ -42,7 +42,7 @@ MDX_WIN_SQ = MDX_WIN * MDX_WIN
 
 # Streaming overlap-add config: (hop_frames, lookahead_sec, xfade_sec)
 # hop is an exact multiple of MDX_HOP (1024) so STFT frames can be shifted incrementally
-GPU_CFG = (14, 0.35, 0.14)  # 14 * 1024 = 0.325s hop, 0.35s lookahead for smooth vocals
+GPU_CFG = (18, 0.35, 0.14)  # 18 * 1024 = 0.418s hop, 0.35s lookahead for stutter-free vocals
 CPU_CFG = (108, 0.35, 0.15)  # 108 * 1024 = 2.51s hop, smooth real-time CPU execution
 
 GPU_PROVIDERS = ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider")
