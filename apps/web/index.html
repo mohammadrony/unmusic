@@ -7,14 +7,33 @@
   <link rel="icon" type="image/png" href="unmusic.png" />
   <style>
     :root {
-      --bg: #06110e;
-      --surface: #0b1c17;
-      --border: rgba(212, 175, 55, 0.16);
+      --bg: #f6f4ef;
+      --surface: #eae6dc;
+      --surface-hi: #dfd9cc;
+      --border: rgba(15, 45, 34, 0.12);
+      --text: #12241d;
+      --muted: #556b61;
+      --accent: #0d6b50;
+      --accent-dark: #09523d;
+      --accent-fg: #ffffff;
+      --accent-soft: rgba(13, 107, 80, 0.10);
+      --glow: rgba(13, 107, 80, 0.08);
+      --divider: rgba(15, 45, 34, 0.08);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #071310;
+      --surface: #0c1f1a;
+      --surface-hi: #133028;
+      --border: rgba(255, 255, 255, 0.08);
       --text: #f3f6f4;
-      --muted: #93a89f;
-      --gold: #d4af37;
-      --gold-soft: rgba(212, 175, 55, 0.14);
-      --emerald: #10b981;
+      --muted: #90aba0;
+      --accent: #d4af37;
+      --accent-dark: #b99324;
+      --accent-fg: #071310;
+      --accent-soft: rgba(212, 175, 55, 0.14);
+      --glow: rgba(16, 185, 129, 0.14);
+      --divider: rgba(255, 255, 255, 0.06);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -22,7 +41,7 @@
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", sans-serif;
       background:
-        radial-gradient(circle at 50% -10%, rgba(16, 185, 129, 0.14), transparent 55%),
+        radial-gradient(circle at 50% -10%, var(--glow), transparent 55%),
         var(--bg);
       color: var(--text);
       line-height: 1.6;
@@ -42,7 +61,7 @@
       justify-content: space-between;
       align-items: center;
       padding: 24px 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      border-bottom: 1px solid var(--divider);
     }
 
     .brand {
@@ -52,6 +71,7 @@
       font-weight: 700;
       font-size: 1.1rem;
       letter-spacing: -0.02em;
+      color: var(--accent);
     }
 
     .brand-logo {
@@ -64,12 +84,29 @@
 
     .nav-links {
       display: flex;
-      gap: 24px;
+      align-items: center;
+      gap: 22px;
       font-size: 0.9rem;
       color: var(--muted);
     }
 
     .nav-links a:hover { color: var(--text); }
+
+    .theme-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      width: 30px;
+      height: 30px;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .theme-btn:hover { color: var(--accent); border-color: var(--accent); }
 
     .hero {
       text-align: center;
@@ -82,9 +119,9 @@
       display: inline-block;
       padding: 6px 14px;
       border-radius: 999px;
-      background: var(--gold-soft);
+      background: var(--accent-soft);
       border: 1px solid var(--border);
-      color: var(--gold);
+      color: var(--accent);
       font-size: 0.76rem;
       font-weight: 600;
       letter-spacing: 0.06em;
@@ -101,9 +138,7 @@
     }
 
     h1 span {
-      background: linear-gradient(120deg, #ffffff 25%, var(--gold) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      color: var(--accent);
     }
 
     .hero p {
@@ -124,7 +159,7 @@
       border-radius: 12px;
       font-size: 0.94rem;
       font-weight: 600;
-      transition: transform 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -133,8 +168,8 @@
     .btn:hover { transform: translateY(-1px); }
 
     .btn-primary {
-      background: linear-gradient(135deg, var(--gold), #b99324);
-      color: #06110e;
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      color: var(--accent-fg);
     }
 
     .btn-secondary {
@@ -143,11 +178,11 @@
       color: var(--text);
     }
 
-    .btn-secondary:hover { border-color: var(--gold); }
+    .btn-secondary:hover { border-color: var(--accent); }
 
     section {
       padding: 56px 0;
-      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      border-top: 1px solid var(--divider);
     }
 
     .section-head {
@@ -175,7 +210,7 @@
 
     @media (max-width: 780px) {
       .grid-3 { grid-template-columns: 1fr; }
-      .nav-links { display: none; }
+      .nav-links a { display: none; }
     }
 
     .card {
@@ -187,10 +222,13 @@
       flex-direction: column;
       justify-content: space-between;
       gap: 16px;
-      transition: border-color 0.15s ease;
+      transition: border-color 0.15s ease, transform 0.15s ease;
     }
 
-    .card:hover { border-color: rgba(212, 175, 55, 0.4); }
+    .card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
 
     .card h3 {
       font-size: 1.06rem;
@@ -206,15 +244,15 @@
     .card-link {
       font-size: 0.86rem;
       font-weight: 600;
-      color: var(--gold);
+      color: var(--accent);
     }
 
     .tag {
       display: inline-block;
       font-size: 0.72rem;
       font-weight: 600;
-      color: var(--emerald);
-      background: rgba(16, 185, 129, 0.12);
+      color: var(--accent);
+      background: var(--accent-soft);
       padding: 3px 9px;
       border-radius: 999px;
       margin-bottom: 10px;
@@ -222,7 +260,7 @@
 
     footer {
       padding: 36px 0 52px;
-      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      border-top: 1px solid var(--divider);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -237,7 +275,7 @@
       gap: 20px;
     }
 
-    .socials a:hover { color: var(--gold); }
+    .socials a:hover { color: var(--accent); }
   </style>
 </head>
 <body>
@@ -251,6 +289,7 @@
         <a href="install.html">Install</a>
         <a href="https://github.com/mohammadrony/unmusic/blob/main/docs/privacy.md" target="_blank" rel="noopener">Privacy</a>
         <a href="https://github.com/mohammadrony/unmusic" target="_blank" rel="noopener">GitHub</a>
+        <button class="theme-btn" id="themeToggle" type="button" title="Toggle theme">◐</button>
       </div>
     </nav>
 
@@ -314,5 +353,21 @@
       </div>
     </footer>
   </div>
+  <script>
+    const root = document.documentElement;
+    if (localStorage.getItem("unmusic-theme") === "dark") {
+      root.setAttribute("data-theme", "dark");
+    }
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      const dark = root.getAttribute("data-theme") === "dark";
+      if (dark) {
+        root.removeAttribute("data-theme");
+        localStorage.setItem("unmusic-theme", "light");
+      } else {
+        root.setAttribute("data-theme", "dark");
+        localStorage.setItem("unmusic-theme", "dark");
+      }
+    });
+  </script>
 </body>
 </html>
