@@ -11,7 +11,7 @@ import sys
 import threading
 import webbrowser
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -198,7 +198,13 @@ class UnMusicWindow(QMainWindow):
         sb_lay = QVBoxLayout(self.setup_box)
         sb_lay.setContentsMargins(0, 0, 0, 0)
         sb_lay.setSpacing(6)
-        self.setup_lbl = QLabel("Preparing local AI runtime...")
+        self._spinner_frames = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+        self._spinner_idx = 0
+        self._setup_msg = "Preparing local AI runtime..."
+        self._spinner_timer = QTimer(self)
+        self._spinner_timer.setInterval(120)
+        self._spinner_timer.timeout.connect(self._tick_setup_spinner)
+        self.setup_lbl = QLabel(self._setup_msg)
         self.setup_lbl.setObjectName("subtitle")
         self.setup_lbl.setAlignment(Qt.AlignCenter)
         self.setup_bar = QProgressBar()
@@ -439,15 +445,23 @@ class UnMusicWindow(QMainWindow):
             except Exception:
                 pass
 
+    def _tick_setup_spinner(self):
+        self._spinner_idx = (self._spinner_idx + 1) % len(self._spinner_frames)
+        self.setup_lbl.setText(f"{self._spinner_frames[self._spinner_idx]} {self._setup_msg}")
+
     def _on_progress(self, msg, pct):
+        self._setup_msg = msg
         self.setup_box.show()
-        self.setup_lbl.setText(msg)
+        if not self._spinner_timer.isActive():
+            self._spinner_timer.start()
+        self.setup_lbl.setText(f"{self._spinner_frames[self._spinner_idx]} {self._setup_msg}")
         self.setup_bar.setValue(int(pct * 100))
 
     def _on_status(self, text):
         self.status_pill.setText(text)
 
     def _on_ready(self, has_gpu):
+        self._spinner_timer.stop()
         self.setup_box.hide()
         self.driver_banner.hide()
         self.has_gpu = has_gpu
@@ -467,6 +481,7 @@ class UnMusicWindow(QMainWindow):
         self._send_cmd(f"TONE:{self.tone_mode:.2f}")
 
     def _on_driver_missing(self, driver_code):
+        self._spinner_timer.stop()
         self.setup_box.hide()
         self.missing_driver = driver_code
         self.engine_ready = False
@@ -497,6 +512,8 @@ class UnMusicWindow(QMainWindow):
         self.update_banner.show()
 
     def _on_error(self, _err):
+        self._spinner_timer.stop()
+        self.setup_box.hide()
         self.status_pill.setText("No internet")
         self.subtitle_lbl.setText("Connect to the internet and reopen UnMusic.")
 

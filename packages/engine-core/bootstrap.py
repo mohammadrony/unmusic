@@ -6,12 +6,15 @@ UnMusic - Zero-Friction First-Run Bootstrapper & SemVer Minor/Major Updater.
 - Checks PyPI directly for torchaudio minor/major updates (ignores patch bumps).
 """
 
+import glob
 import json
 import os
 import platform
 import re
 import shutil
 import subprocess
+import threading
+import time
 import urllib.request
 
 from version import get_version
@@ -46,11 +49,64 @@ _PYTHON_ENV_KEYS = (
 )
 
 
+_SNAP_CUDA_PATTERNS = (
+    "libcuda.so*",
+    "libnvidia-ml.so*",
+    "libnvidia-ptxjitcompiler.so*",
+    "libnvidia-nvvm.so*",
+)
+
+
+def _has_nvidia_gpu():
+    if shutil.which("nvidia-smi") is not None:
+        return True
+    if not IS_WINDOWS and not IS_MACOS:
+        return os.path.exists("/dev/nvidia0") or os.path.exists("/dev/nvidiactl")
+    return False
+
+
+def _ensure_snap_cuda_lib_dir():
+    """Expose only host NVIDIA CUDA driver libs inside Snap without shadowing core24 libc."""
+    if not os.environ.get("SNAP"):
+        return None
+    host_dirs = (
+        "/var/lib/snapd/hostfs/usr/lib/x86_64-linux-gnu",
+        "/var/lib/snapd/hostfs/usr/lib/aarch64-linux-gnu",
+    )
+    src_dir = next((d for d in host_dirs if os.path.exists(os.path.join(d, "libcuda.so.1"))), None)
+    if not src_dir:
+        return None
+
+    cuda_dir = os.path.join(DATA_DIR, "cuda-lib")
+    try:
+        os.makedirs(cuda_dir, exist_ok=True)
+        for pattern in _SNAP_CUDA_PATTERNS:
+            for src in glob.glob(os.path.join(src_dir, pattern)):
+                dst = os.path.join(cuda_dir, os.path.basename(src))
+                if os.path.islink(dst):
+                    if os.readlink(dst) == src:
+                        continue
+                    os.unlink(dst)
+                elif os.path.exists(dst):
+                    continue
+                os.symlink(src, dst)
+    except OSError:
+        return None
+    return cuda_dir if os.path.exists(os.path.join(cuda_dir, "libcuda.so.1")) else None
+
+
 def venv_env(base_env=None):
     """Return an environment dict with host/Snap Python path overrides removed."""
     env = dict(os.environ if base_env is None else base_env)
     for key in _PYTHON_ENV_KEYS:
         env.pop(key, None)
+    cuda_dir = _ensure_snap_cuda_lib_dir()
+    if cuda_dir:
+        existing = env.get("LD_LIBRARY_PATH", "")
+        parts = [p for p in existing.split(":") if p]
+        if cuda_dir not in parts:
+            parts.insert(0, cuda_dir)
+            env["LD_LIBRARY_PATH"] = ":".join(parts)
     return env
 
 
@@ -113,6 +169,12 @@ def _subprocess_kwargs():
     return kwargs
 
 
+def _format_cmd_error(stderr_text, returncode):
+    lines = [ln.strip() for ln in (stderr_text or "").splitlines() if ln.strip()]
+    cause_lines = [ln for ln in lines if ln.startswith(("error:", "cause:"))]
+    return "; ".join(cause_lines) if cause_lines else (lines[-1] if lines else f"exit code {returncode}")
+
+
 def _run_checked(cmd, env=None):
     kwargs = {
         "stdin": subprocess.DEVNULL,
@@ -127,11 +189,88 @@ def _run_checked(cmd, env=None):
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     res = subprocess.run(cmd, **kwargs)
     if res.returncode != 0:
-        lines = [ln.strip() for ln in (res.stderr or "").splitlines() if ln.strip()]
-        cause_lines = [ln for ln in lines if ln.startswith(("error:", "cause:"))]
-        detail = "; ".join(cause_lines) if cause_lines else (lines[-1] if lines else f"exit code {res.returncode}")
-        raise RuntimeError(detail)
+        raise RuntimeError(_format_cmd_error(res.stderr, res.returncode))
     return res
+
+
+def _dir_size_bytes(path):
+    total = 0
+    if not path or not os.path.exists(path):
+        return 0
+    stack = [path]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return total
+
+
+def _run_with_download_progress(
+    cmd,
+    env,
+    watch_dirs,
+    expected_bytes,
+    progress_cb=None,
+    start_frac=0.70,
+    end_frac=0.94,
+    label="Downloading voice engine...",
+):
+    kwargs = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.PIPE,
+        "text": True,
+    }
+    if env is not None:
+        kwargs["env"] = env
+    if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    base_bytes = sum(_dir_size_bytes(d) for d in watch_dirs)
+    proc = subprocess.Popen(cmd, **kwargs)
+
+    stderr_chunks = []
+
+    def _drain_stderr():
+        try:
+            if proc.stderr is not None:
+                stderr_chunks.append(proc.stderr.read())
+        except Exception:
+            pass
+
+    t = threading.Thread(target=_drain_stderr, daemon=True)
+    t.start()
+
+    last_reported = None
+    while proc.poll() is None:
+        if progress_cb:
+            cur_bytes = sum(_dir_size_bytes(d) for d in watch_dirs)
+            delta = max(0, cur_bytes - base_bytes)
+            ratio = min(1.0, delta / max(1, expected_bytes))
+            frac = start_frac + (end_frac - start_frac) * ratio
+            mb = delta // (1024 * 1024)
+            msg = f"{label} ({mb} MB)" if mb >= 1 else label
+            state = (msg, int(frac * 100))
+            if state != last_reported:
+                progress_cb(msg, frac)
+                last_reported = state
+        time.sleep(0.4)
+
+    t.join(timeout=5)
+    stderr_text = "".join(stderr_chunks)
+    if proc.returncode != 0:
+        raise RuntimeError(_format_cmd_error(stderr_text, proc.returncode))
+    return proc
 
 
 def _find_uv():
@@ -203,47 +342,63 @@ def bootstrap_runtime(progress_cb=None):
             os.remove(marker)
         except OSError:
             pass
+    if progress_cb:
+        progress_cb("Preparing setup...", 0.15)
     uv = _ensure_uv(progress_cb)
 
     env = venv_env()
     env["UV_HTTP_TIMEOUT"] = "300"
+    env.setdefault("UV_CACHE_DIR", os.path.join(DATA_DIR, "uv-cache"))
     snap_common = os.environ.get("SNAP_USER_COMMON")
     if snap_common:
         env["UV_PYTHON_INSTALL_DIR"] = os.path.join(snap_common, "uv", "python")
 
     if progress_cb:
-        progress_cb("Setting up UnMusic...", 0.25)
+        progress_cb("Setting up Python runtime...", 0.35)
     if os.path.exists(USER_VENV):
         shutil.rmtree(USER_VENV, ignore_errors=True)
     _run_checked([uv, "venv", "--clear", "--python", "3.14", USER_VENV], env=env)
 
     py = _venv_python_path(USER_VENV)
 
-    if IS_MACOS:
-        if progress_cb:
-            progress_cb("Downloading voice engine...", 0.50)
-        _run_checked([uv, "pip", "install", "--python", py, "torch", "torchaudio"], env=env)
-    else:
-        has_nvidia = shutil.which("nvidia-smi") is not None
-        index_url = (
-            "https://download.pytorch.org/whl/cu128"
-            if has_nvidia
-            else "https://download.pytorch.org/whl/cpu"
-        )
-        if progress_cb:
-            progress_cb("Downloading voice engine...", 0.50)
-        _run_checked(
-            [uv, "pip", "install", "--python", py, "torch", "torchaudio", "--index-url", index_url],
-            env=env,
-        )
-
     if progress_cb:
-        progress_cb("Finishing up...", 0.85)
+        progress_cb("Installing audio libraries...", 0.55)
     extra_deps = ["numpy"]
     if IS_WINDOWS or IS_MACOS:
         extra_deps.append("sounddevice")
     _run_checked([uv, "pip", "install", "--python", py, *extra_deps], env=env)
 
+    watch_dirs = [USER_VENV, env["UV_CACHE_DIR"]]
+    if IS_MACOS:
+        if progress_cb:
+            progress_cb("Downloading voice engine...", 0.70)
+        _run_with_download_progress(
+            [uv, "pip", "install", "--python", py, "torch", "torchaudio"],
+            env=env,
+            watch_dirs=watch_dirs,
+            expected_bytes=260_000_000,
+            progress_cb=progress_cb,
+        )
+    else:
+        has_nvidia = _has_nvidia_gpu()
+        index_url = (
+            "https://download.pytorch.org/whl/cu128"
+            if has_nvidia
+            else "https://download.pytorch.org/whl/cpu"
+        )
+        expected_bytes = 2_600_000_000 if has_nvidia else 260_000_000
+        if progress_cb:
+            progress_cb("Downloading voice engine...", 0.70)
+        _run_with_download_progress(
+            [uv, "pip", "install", "--python", py, "torch", "torchaudio", "--index-url", index_url],
+            env=env,
+            watch_dirs=watch_dirs,
+            expected_bytes=expected_bytes,
+            progress_cb=progress_cb,
+        )
+
+    if progress_cb:
+        progress_cb("Verifying voice engine...", 0.95)
     deps_check = "import numpy, torch, torchaudio" + (", sounddevice" if (IS_WINDOWS or IS_MACOS) else "")
     _run_checked([py, "-c", deps_check], env=env)
     with open(marker, "w", encoding="utf-8") as f:

@@ -181,11 +181,17 @@ class UnMusicApp(Adw.Application):
     def _build_banners(self, body):
         self.setup_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.setup_box.add_css_class("banner")
+        setup_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.setup_spinner = Gtk.Spinner()
+        self.setup_spinner.set_valign(Gtk.Align.CENTER)
         self.setup_lbl = Gtk.Label(label="First-time setup...", xalign=0)
+        self.setup_lbl.set_hexpand(True)
         self.setup_lbl.add_css_class("caption-label")
+        setup_row.append(self.setup_spinner)
+        setup_row.append(self.setup_lbl)
         self.setup_bar = Gtk.ProgressBar()
         self.setup_bar.add_css_class("setup-bar")
-        self.setup_box.append(self.setup_lbl)
+        self.setup_box.append(setup_row)
         self.setup_box.append(self.setup_bar)
         self.setup_box.set_visible(False)
         body.append(self.setup_box)
@@ -405,6 +411,7 @@ class UnMusicApp(Adw.Application):
 
     def _on_setup_progress(self, label, frac):
         self.setup_box.set_visible(True)
+        self.setup_spinner.start()
         self.setup_lbl.set_text(label)
         self.setup_bar.set_fraction(frac)
         return False
@@ -452,6 +459,7 @@ class UnMusicApp(Adw.Application):
         threading.Thread(target=_do_upd, daemon=True).start()
 
     def _on_preloaded(self, ok, msg, detail):
+        self.setup_spinner.stop()
         self.setup_box.set_visible(False)
         if ok:
             self.error_box.set_visible(False)
