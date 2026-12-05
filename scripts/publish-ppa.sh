@@ -13,8 +13,8 @@ KEY_ID="${PPA_GPG_KEY_ID:?Set PPA_GPG_KEY_ID to the PPA signing key fingerprint}
 SOURCE_REF="${SOURCE_REF:-HEAD}"
 OUTPUT_DIR="${OUTPUT_DIR:-$REPO_DIR/dist/ppa}"
 
-if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-  echo "VERSION must be a numeric release such as 1.0.0." >&2
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(\+ppa[0-9]+)?$ ]]; then
+  echo "VERSION must be a numeric release such as 1.0.0 or 1.0.0+ppa1." >&2
   exit 2
 fi
 if [[ ! "$BUILD" =~ ^[0-9]+$ ]]; then
