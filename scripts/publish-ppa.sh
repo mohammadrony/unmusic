@@ -69,7 +69,7 @@ fi
 cp -a "$upstream_dir/debian" "$packaging_dir"
 rm -rf "$upstream_dir/debian"
 
-source_date_epoch="$(git -C "$REPO_DIR" show -s --format=%ct "$SOURCE_REF")"
+source_date_epoch="$(git -C "$REPO_DIR" show -s --format=%ct "$SOURCE_REF^{commit}")"
 orig_tar="$WORK/unmusic_${VERSION}.orig.tar.xz"
 tar --sort=name --owner=0 --group=0 --numeric-owner \
   --mtime="@${source_date_epoch}" -cJf "$orig_tar" \
