@@ -261,4 +261,18 @@ scale slider {{
     border: 2px solid {t['accent']};
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
 }}
+
+.seg-btn.gpu-locked {{
+    color: {t['accent']};
+    font-weight: 600;
+}}
+
+button.suggested, .suggested-action {{
+    background-color: {t['accent']};
+    color: {t['accent_fg']};
+}}
+
+button.suggested:hover, .suggested-action:hover {{
+    background-color: {t['accent_dark']};
+}}
 """

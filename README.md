@@ -26,6 +26,14 @@
 
 ## Install
 
+### From Source
+```bash
+git clone https://github.com/mohammadrony/unmusic.git && cd unmusic
+make deps && make install
+```
+
+---
+
 <a id="linux"></a>
 ### Linux
 
@@ -92,12 +100,6 @@ Installs UnMusic and VB-Cable automatically.
 2. Open **UnMusic**, wait for setup, and toggle **ON**.
 
 > Direct `.deb`, `.rpm`, `.dmg`, and `.exe` installers are available in [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
-
-### From Source
-```bash
-git clone https://github.com/mohammadrony/unmusic.git && cd unmusic
-make deps && make install
-```
 
 ---
 

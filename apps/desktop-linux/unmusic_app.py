@@ -17,6 +17,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
+try:
+    from gi.repository import GLibUnix
+except ImportError:
+    GLibUnix = None
+
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
@@ -52,7 +57,10 @@ class UnMusicApp(Adw.Application):
         )
         super().__init__(application_id="app.unmusic.desktop", flags=app_flags)
         write_pid_file()
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self._on_sigusr1)
+        if GLibUnix is not None and hasattr(GLibUnix, "signal_add"):
+            GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self._on_sigusr1)
+        else:
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self._on_sigusr1)
         ensure_gnome_global_shortcut()
         self.ctrl = UnMusicController(device_pref=device_pref)
         self.start_minimized = start_minimized
@@ -372,7 +380,14 @@ class UnMusicApp(Adw.Application):
             self.status_pill.add_css_class(state_cls)
 
     def _refresh_engine_section(self):
-        self.dev_section.set_visible(self.ctrl.has_gpu)
+        can_unlock_gpu = bootstrap.has_nvidia_hardware()
+        self.dev_section.set_visible(self.ctrl.has_gpu or can_unlock_gpu)
+        if self.ctrl.has_gpu:
+            self.btn_dev_gpu.set_label("GPU")
+            self.btn_dev_gpu.remove_css_class("gpu-locked")
+        else:
+            self.btn_dev_gpu.set_label("GPU 🔒")
+            self.btn_dev_gpu.add_css_class("gpu-locked")
         if self.ctrl.device_label == "GPU":
             self.btn_dev_gpu.add_css_class("selected")
             self.btn_dev_cpu.remove_css_class("selected")
@@ -380,8 +395,70 @@ class UnMusicApp(Adw.Application):
             self.btn_dev_cpu.add_css_class("selected")
             self.btn_dev_gpu.remove_css_class("selected")
 
+    def _prompt_unlock_gpu(self):
+        dlg = Adw.MessageDialog(
+            transient_for=self.win,
+            heading="Enable GPU?",
+            body="Much faster audio on your GPU. One-time AI model download.",
+        )
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("download", "Enable")
+        dlg.set_response_appearance("download", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("download")
+        dlg.set_close_response("cancel")
+
+        def _on_resp(_d, response):
+            if response == "download":
+                self._install_and_enable_gpu()
+
+        dlg.connect("response", _on_resp)
+        dlg.present()
+
+    def _install_and_enable_gpu(self):
+        was_active = self.ctrl.active
+        self.ctrl.shutdown()
+        self.power_btn.set_label("...")
+        self.power_btn.set_sensitive(False)
+        self.power_btn.remove_css_class("on")
+        self._tray_send("STATE:OFF")
+        self._set_pill("Unlocking GPU...")
+        self.hint_lbl.set_text("Downloading GPU engine...")
+
+        def _worker():
+            try:
+                bootstrap.install_gpu_runtime(
+                    venv_python=self.ctrl.venv_python,
+                    progress_cb=lambda lbl, frac: GLib.idle_add(self._on_setup_progress, lbl, frac),
+                )
+            except Exception as exc:
+                err_txt = str(exc).strip() or "Could not download GPU engine."
+                GLib.idle_add(
+                    self._on_preloaded,
+                    False,
+                    "GPU setup failed",
+                    f"GPU setup failed ({err_txt}). Tap Retry.",
+                )
+                return
+
+            self.ctrl.device_pref = "cuda"
+            ok, msg, detail = self.ctrl.preload(
+                progress_cb=lambda step: GLib.idle_add(self._set_pill, step),
+            )
+
+            def _done():
+                self._on_preloaded(ok, msg, detail)
+                if ok and was_active:
+                    self._on_toggle()
+                return False
+
+            GLib.idle_add(_done)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def _switch_to_device(self, target_dev):
         if target_dev == "cuda" and not self.ctrl.has_gpu:
+            if bootstrap.has_nvidia_hardware():
+                self._prompt_unlock_gpu()
             return
         if (target_dev == "cuda" and self.ctrl.device_label == "GPU") or (
             target_dev == "cpu" and self.ctrl.device_label == "CPU"

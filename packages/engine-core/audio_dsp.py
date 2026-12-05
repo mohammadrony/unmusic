@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
 UnMusic - Audio DSP helpers (crossfade, transparent peak limiter, Tone Filter).
-Pure NumPy + PyTorch STFT with zero extra dependencies.
+Pure NumPy STFT with zero PyTorch or SciPy dependencies.
 """
 
 import numpy as np
-import torch
 
 SR = 44100
 CHANNELS = 2
@@ -13,6 +12,9 @@ BYTES_PER_FRAME = CHANNELS * 4  # float32 stereo
 
 _STFT_NFFT = 2048
 _STFT_HOP = 512
+_STFT_WIN = np.hanning(_STFT_NFFT + 1)[:-1].astype(np.float32)
+_STFT_WIN_SQ = _STFT_WIN * _STFT_WIN
+
 _WHISTLE_LO = int(1100 * _STFT_NFFT / SR)  # ~1100 Hz
 _WHISTLE_HI = int(4200 * _STFT_NFFT / SR)  # ~4200 Hz
 _FLUTE_LO = int(340 * _STFT_NFFT / SR)     # ~340 Hz (flute/bansuri fundamental)
@@ -46,6 +48,47 @@ def transparent_limit(x, knee=0.85, ceiling=0.98):
     return out
 
 
+def _np_stft(wav_np):
+    """Centered STFT for (C, N) float32 array -> (C, F, T) complex64."""
+    pad = _STFT_NFFT // 2
+    padded = np.pad(wav_np, ((0, 0), (pad, pad)), mode="reflect")
+    frames = np.lib.stride_tricks.sliding_window_view(padded, _STFT_NFFT, axis=1)[:, ::_STFT_HOP, :]
+    spec = np.fft.rfft(frames * _STFT_WIN, axis=-1)
+    return np.transpose(spec, (0, 2, 1)).astype(np.complex64)
+
+
+def _np_istft(spec, length):
+    """Inverse centered STFT for (C, F, T) complex64 -> (C, length) float32."""
+    c, _f, n_frames = spec.shape
+    frames = np.fft.irfft(np.transpose(spec, (0, 2, 1)), n=_STFT_NFFT, axis=-1).astype(np.float32)
+    frames *= _STFT_WIN
+    out_len = (n_frames - 1) * _STFT_HOP + _STFT_NFFT
+    out = np.zeros((c, out_len), dtype=np.float32)
+    win_sq = np.zeros(out_len, dtype=np.float32)
+    for i in range(n_frames):
+        s = i * _STFT_HOP
+        out[:, s:s + _STFT_NFFT] += frames[:, i, :]
+        win_sq[s:s + _STFT_NFFT] += _STFT_WIN_SQ
+    pad = _STFT_NFFT // 2
+    return (out[:, pad:pad + length] / np.maximum(win_sq[pad:pad + length], 1e-8)).astype(np.float32)
+
+
+def _max_pool_1d_axis1(arr, kernel_size=7):
+    """Max-pool along axis 1 for (C, F, T) float32 array with same-size padding."""
+    pad = kernel_size // 2
+    padded = np.pad(arr, ((0, 0), (pad, pad), (0, 0)), mode="constant", constant_values=0.0)
+    win = np.lib.stride_tricks.sliding_window_view(padded, kernel_size, axis=1)
+    return win.max(axis=-1)
+
+
+def _avg_pool_1d_axis2(arr, kernel_size=5):
+    """Average-pool along axis 2 for (C, 1, T) float32 array with same-size padding."""
+    pad = kernel_size // 2
+    padded = np.pad(arr, ((0, 0), (0, 0), (pad, pad)), mode="constant", constant_values=0.0)
+    win = np.lib.stride_tricks.sliding_window_view(padded, kernel_size, axis=2)
+    return win.mean(axis=-1)
+
+
 def suppress_whistles(wav_np, strength=1.0):
     """
     Pure-tone Hz suppressor for:
@@ -54,58 +97,51 @@ def suppress_whistles(wav_np, strength=1.0):
     strength in [0.0, 1.0] controls suppression depth (0.0 = bypass).
     """
     strength = max(0.0, min(1.0, float(strength)))
-    if strength <= 0.01:
+    if strength <= 0.01 or wav_np.shape[-1] < _STFT_NFFT:
         return wav_np
 
-    t = torch.from_numpy(wav_np)
-    window = torch.hann_window(_STFT_NFFT, dtype=t.dtype)
-    spec = torch.stft(t, n_fft=_STFT_NFFT, hop_length=_STFT_HOP, window=window, return_complex=True)
-    mag = spec.abs()  # (C, F, T)
+    spec = _np_stft(wav_np)
+    mag = np.abs(spec)  # (C, F, T)
     power = mag * mag
 
     # 1. High-band whistle detector (1.1 - 4.2 kHz) using local frequency median
-    mag_pad = torch.nn.functional.pad(mag, (0, 0, 12, 12), mode="reflect")
-    local_med = mag_pad.unfold(dimension=1, size=25, step=1).median(dim=-1).values + 1e-7
+    mag_pad = np.pad(mag, ((0, 0), (12, 12), (0, 0)), mode="reflect")
+    local_med = np.median(
+        np.lib.stride_tricks.sliding_window_view(mag_pad, 25, axis=1),
+        axis=-1,
+    ) + 1e-7
 
     prominence = mag / local_med
-    speech_rms = mag[:, _SPEECH_LO:_SPEECH_HI, :].mean(dim=1, keepdim=True) + 1e-7
+    speech_rms = mag[:, _SPEECH_LO:_SPEECH_HI, :].mean(axis=1, keepdims=True) + 1e-7
     whistle_band = mag[:, _WHISTLE_LO:_WHISTLE_HI, :]
     whistle_prom = prominence[:, _WHISTLE_LO:_WHISTLE_HI, :]
 
     solo_whistle = (whistle_prom > 10.0) & (whistle_band > speech_rms * 1.5)
     strong_whistle = (whistle_prom > 22.0) & (whistle_band > speech_rms * 0.5)
-    is_whistle = (solo_whistle | strong_whistle).float()
+    is_whistle = (solo_whistle | strong_whistle).astype(np.float32)
 
-    w_f = is_whistle.permute(0, 2, 1).reshape(-1, 1, is_whistle.shape[1])
-    w_dil = torch.nn.functional.max_pool1d(w_f, kernel_size=7, stride=1, padding=3)
-    w_dil = w_dil.reshape(is_whistle.shape[0], is_whistle.shape[2], is_whistle.shape[1]).permute(0, 2, 1)
+    w_dil = _max_pool_1d_axis1(is_whistle, kernel_size=7)
 
-    mask = torch.ones_like(mag)
+    mask = np.ones_like(mag)
     mask[:, _WHISTLE_LO:_WHISTLE_HI, :] = 1.0 - (0.96 * strength) * w_dil
 
     # 2. Solo flute / bansuri detector (340 - 1200 Hz pure tonal energy)
-    total_pow = power.sum(dim=1, keepdim=True) + 1e-9
-    flute_pow = power[:, _FLUTE_LO:_FLUTE_HI, :].sum(dim=1, keepdim=True)
-    chest_pow = power[:, _CHEST_LO:_CHEST_HI, :].sum(dim=1, keepdim=True)
-    formant_pow = power[:, _FORMANT_LO:_FORMANT_HI, :].sum(dim=1, keepdim=True)
-    top_pow = torch.topk(power, k=16, dim=1).values.sum(dim=1, keepdim=True)
+    total_pow = power.sum(axis=1, keepdims=True) + 1e-9
+    flute_pow = power[:, _FLUTE_LO:_FLUTE_HI, :].sum(axis=1, keepdims=True)
+    chest_pow = power[:, _CHEST_LO:_CHEST_HI, :].sum(axis=1, keepdims=True)
+    formant_pow = power[:, _FORMANT_LO:_FORMANT_HI, :].sum(axis=1, keepdims=True)
+    top_pow = np.partition(power, -16, axis=1)[:, -16:, :].sum(axis=1, keepdims=True)
 
     is_solo_flute = (
         (flute_pow / total_pow > 0.78)
         & (top_pow / total_pow > 0.80)
         & (chest_pow / total_pow < 0.06)
         & (formant_pow / total_pow < 0.08)
-    ).float()
-    flute_gate = torch.nn.functional.avg_pool1d(
-        is_solo_flute.reshape(-1, 1, is_solo_flute.shape[-1]),
-        kernel_size=5,
-        stride=1,
-        padding=2,
-    ).reshape_as(is_solo_flute)
+    ).astype(np.float32)
+    flute_gate = _avg_pool_1d_axis2(is_solo_flute, kernel_size=5)
     mask = mask * (1.0 - (0.95 * strength) * flute_gate)
 
-    cleaned = torch.istft(spec * mask, n_fft=_STFT_NFFT, hop_length=_STFT_HOP, window=window, length=t.shape[-1])
-    return cleaned.numpy()
+    return _np_istft(spec * mask, length=wav_np.shape[-1])
 
 
 def apply_tone_filter(v_seg, orig_seg, strength):

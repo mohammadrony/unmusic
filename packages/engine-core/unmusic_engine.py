@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 UnMusic - Real-Time Local AI Vocal Isolation Engine (Linux, Windows, macOS).
-Uses Meta's open-source Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS):
-  - GPU (CUDA / MPS): 7.8s context, 0.30s hop, 0.35s lookahead
-  - CPU (bfloat16):   4.0s context, 0.50s hop, 0.35s lookahead
+Uses ONNX Runtime + UVR MDX-Net (UVR_MDXNET_1_9703.onnx, ~28 MB) with pure NumPy DSP:
+  - Lightweight (~60 MB total runtime + model, no PyTorch or CUDA bloat)
+  - Real-time streaming overlap-add on CPU, DirectML (Windows), or CoreML (macOS)
 """
 
 import argparse
@@ -16,52 +16,131 @@ import threading
 import time
 
 import numpy as np
-import torch
-import torchaudio
+import onnxruntime as ort
+
+if hasattr(ort, "preload_dlls"):
+    ort.preload_dlls()
 
 from audio_backends import PipeWireBackend, SoundDeviceBackend, find_sounddevice_pair
 from audio_dsp import CHANNELS, SR, apply_tone_filter, make_fade, transparent_limit
+from bootstrap import MODEL_PATH
 
 IS_LINUX = platform.system() == "Linux"
 IS_WINDOWS = platform.system() == "Windows"
 
 MICRO = int(SR * 0.05)  # 50 ms micro-block
-GPU_CFG = (7.8, 0.30, 0.35, 0.12)  # win, hop, lookahead, xfade
-CPU_CFG = (4.0, 0.50, 0.35, 0.15)
+
+# UVR_MDXNET_1_9703.onnx parameters (from official UVR5 model_data.json)
+MDX_N_FFT = 6144
+MDX_HOP = 1024
+MDX_DIM_F = 2048
+MDX_DIM_T = 256
+MDX_CHUNK = MDX_HOP * (MDX_DIM_T - 1)  # 261,120 samples (~5.92s context)
+MDX_COMPENSATE = 1.03
+MDX_WIN = np.hanning(MDX_N_FFT + 1)[:-1].astype(np.float32)
+MDX_WIN_SQ = MDX_WIN * MDX_WIN
+
+# Streaming overlap-add config: (hop_frames, lookahead_sec, xfade_sec)
+# hop is an exact multiple of MDX_HOP (1024) so STFT frames can be shifted incrementally
+GPU_CFG = (10, 0.12, 0.08)  # 10 * 1024 = 0.23s hop (~0.40s total latency)
+CPU_CFG = (52, 0.15, 0.10)  # 52 * 1024 = 1.21s hop
+
+GPU_PROVIDERS = ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider")
 
 
-def _select_device(requested):
-    if requested == "auto":
-        if torch.cuda.is_available():
-            return torch.device("cuda")
-        if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-            return torch.device("mps")
-        return torch.device("cpu")
-    return torch.device(requested)
+def _select_providers(requested):
+    avail = ort.get_available_providers()
+    if requested == "cpu":
+        return ["CPUExecutionProvider"], "cpu"
+    if requested == "cuda" and "CUDAExecutionProvider" in avail:
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"], "cuda"
+    if requested == "mps" and "CoreMLExecutionProvider" in avail:
+        return ["CoreMLExecutionProvider", "CPUExecutionProvider"], "mps"
+    for prov in GPU_PROVIDERS:
+        if prov in avail:
+            label = "mps" if prov == "CoreMLExecutionProvider" else "cuda"
+            return [prov, "CPUExecutionProvider"], label
+    return ["CPUExecutionProvider"], "cpu"
 
 
-def _load_and_warmup_model(device, win):
-    use_cpu_bf16 = device.type == "cpu"
-    if use_cpu_bf16:
-        torch.set_num_threads(min(12, max(4, (os.cpu_count() or 8) // 2)))
+def _mdx_stft_update(wav, spec_buf, hop_frames):
+    """Incrementally update (1, 4, 2048, 256) STFT buffer after ring shifted by hop_frames."""
+    pad = MDX_N_FFT // 2
+    padded = np.pad(wav, ((0, 0), (pad, pad)), mode="reflect")
+    # Shift valid interior frames left by hop_frames
+    spec_buf[:, :, :, :-hop_frames] = spec_buf[:, :, :, hop_frames:]
 
-    print(f"LOADING_MODEL:{device}", flush=True)
-    model = torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS.get_model().to(device).eval()
+    def _fill_frames(f_start, f_end):
+        s_start = f_start * MDX_HOP
+        s_end = (f_end - 1) * MDX_HOP + MDX_N_FFT
+        frames = np.lib.stride_tricks.sliding_window_view(
+            padded[:, s_start:s_end], MDX_N_FFT, axis=1
+        )[:, ::MDX_HOP, :]
+        spec = np.fft.rfft(frames * MDX_WIN, axis=-1)
+        spec = np.transpose(spec[:, :, :MDX_DIM_F], (0, 2, 1))
+        spec_buf[0, 0, :, f_start:f_end] = spec[0].real
+        spec_buf[0, 1, :, f_start:f_end] = spec[0].imag
+        spec_buf[0, 2, :, f_start:f_end] = spec[1].real
+        spec_buf[0, 3, :, f_start:f_end] = spec[1].imag
 
-    with torch.inference_mode():
-        dummy = torch.zeros((1, CHANNELS, win), device=device, dtype=torch.float32)
-        if use_cpu_bf16:
-            try:
-                with torch.autocast("cpu", dtype=torch.bfloat16):
-                    _ = model(dummy)
-            except Exception:
-                use_cpu_bf16 = False
-                _ = model(dummy)
-        else:
-            _ = model(dummy)
-            if device.type == "cuda":
-                torch.cuda.synchronize()
-    return model, use_cpu_bf16
+    # Recompute left reflect boundary (3 frames) + new tail frames + right reflect boundary (3 frames)
+    _fill_frames(0, 3)
+    tail_start = max(3, MDX_DIM_T - hop_frames - 3)
+    _fill_frames(tail_start, MDX_DIM_T)
+    return spec_buf
+
+
+def _mdx_istft_slice(spec4, slice_start, slice_end):
+    """Reconstruct only [slice_start:slice_end] from (1, 4, 2048, 256) MDX-Net output."""
+    pad = MDX_N_FFT // 2
+    p_start = slice_start + pad
+    p_end = slice_end + pad
+    # Only compute irfft for frames that overlap [p_start, p_end)
+    f_start = max(0, (p_start - MDX_N_FFT) // MDX_HOP + 1)
+    f_end = min(MDX_DIM_T, (p_end - 1) // MDX_HOP + 1)
+    n_frames = f_end - f_start
+
+    n_bins = MDX_N_FFT // 2 + 1
+    full = np.zeros((2, n_bins, n_frames), dtype=np.complex64)
+    full[0, :MDX_DIM_F] = spec4[0, 0, :, f_start:f_end] + 1j * spec4[0, 1, :, f_start:f_end]
+    full[1, :MDX_DIM_F] = spec4[0, 2, :, f_start:f_end] + 1j * spec4[0, 3, :, f_start:f_end]
+
+    frames = np.fft.irfft(np.transpose(full, (0, 2, 1)), n=MDX_N_FFT, axis=-1).astype(np.float32)
+    frames *= MDX_WIN
+
+    origin = f_start * MDX_HOP
+    buf_len = (n_frames - 1) * MDX_HOP + MDX_N_FFT
+    out = np.zeros((2, buf_len), dtype=np.float32)
+    win_sq = np.zeros(buf_len, dtype=np.float32)
+    for i in range(n_frames):
+        s = i * MDX_HOP
+        out[:, s:s + MDX_N_FFT] += frames[:, i, :]
+        win_sq[s:s + MDX_N_FFT] += MDX_WIN_SQ
+
+    rel_s = p_start - origin
+    rel_e = p_end - origin
+    seg = out[:, rel_s:rel_e] / np.maximum(win_sq[rel_s:rel_e], 1e-8)
+    return (seg * MDX_COMPENSATE).astype(np.float32)
+
+
+def _load_and_warmup_model(providers, dev_label):
+    if not os.path.exists(MODEL_PATH):
+        raise FileNotFoundError(f"Voice model not found: {MODEL_PATH}")
+
+    opts = ort.SessionOptions()
+    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    opts.inter_op_num_threads = 1
+    opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    if dev_label == "cpu":
+        # 6 threads hits the sweet spot on multi-core CPUs without thread contention
+        opts.intra_op_num_threads = min(6, max(2, (os.cpu_count() or 4) // 2))
+
+    print(f"LOADING_MODEL:{dev_label}", flush=True)
+    sess = ort.InferenceSession(MODEL_PATH, sess_options=opts, providers=providers)
+    inp_name = sess.get_inputs()[0].name
+    dummy = np.zeros((1, 4, MDX_DIM_F, MDX_DIM_T), dtype=np.float32)
+    sess.run(None, {inp_name: dummy})
+    return sess, inp_name
 
 
 def _drain_queue(q):
@@ -137,7 +216,7 @@ def _start_playback_thread(backend, out_q, active_event, stop_event):
                     continue
 
                 if not primed:
-                    if out_q.qsize() < 2:
+                    if out_q.qsize() < 1:
                         time.sleep(0.01)
                         continue
                     primed = True
@@ -192,19 +271,14 @@ def main():
     if hasattr(signal, "SIGTERM"):
         signal.signal(signal.SIGTERM, cleanup)
 
-    has_gpu = torch.cuda.is_available() or (
-        hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-    )
+    avail = ort.get_available_providers()
+    has_gpu = any(p in avail for p in GPU_PROVIDERS)
     print(f"GPU_AVAILABLE:{1 if has_gpu else 0}", flush=True)
 
-    device = _select_device(args.device)
-    win_sec, hop_sec, look_sec, xfade_sec = CPU_CFG if device.type == "cpu" else GPU_CFG
-    win, hop, lookahead, xfade = (
-        int(SR * win_sec),
-        int(SR * hop_sec),
-        int(SR * look_sec),
-        int(SR * xfade_sec),
-    )
+    providers, dev_label = _select_providers(args.device)
+    hop_frames, look_sec, xfade_sec = CPU_CFG if dev_label == "cpu" else GPU_CFG
+    win = MDX_CHUNK
+    hop, lookahead, xfade = hop_frames * MDX_HOP, int(SR * look_sec), int(SR * xfade_sec)
 
     if args.backend == "sounddevice":
         import sounddevice as sd_mod
@@ -223,12 +297,13 @@ def main():
     else:
         backend = PipeWireBackend(args.target_sink, MICRO, audio_q, active_event, stop_event)
 
-    model, use_cpu_bf16 = _load_and_warmup_model(device, win)
+    sess, inp_name = _load_and_warmup_model(providers, dev_label)
     backend.start()
     _start_cmd_thread(backend, state, state_lock, active_event, stop_event, audio_q, out_q)
     _start_playback_thread(backend, out_q, active_event, stop_event)
 
     ring = np.zeros((CHANNELS, win), dtype=np.float32)
+    spec_buf = np.zeros((1, 4, MDX_DIM_F, MDX_DIM_T), dtype=np.float32)
     pending, pending_samples = [], 0
     prev_tail = np.zeros((CHANNELS, xfade), dtype=np.float32)
     fade_in, fade_out = make_fade(xfade)
@@ -238,79 +313,70 @@ def main():
     print("READY", flush=True)
 
     try:
-        with torch.inference_mode():
-            while not stop_event.is_set():
-                if not active_event.is_set():
-                    if was_active:
-                        ring.fill(0.0)
-                        pending.clear()
-                        pending_samples = 0
-                        prev_tail.fill(0.0)
-                        was_active = False
-                    time.sleep(0.05)
-                    continue
-
-                was_active = True
-                try:
-                    micro_block = audio_q.get(timeout=0.1)
-                except queue.Empty:
-                    continue
-
-                pending.append(micro_block)
-                pending_samples += micro_block.shape[1]
-                if pending_samples < hop:
-                    continue
-
-                hop_block = np.concatenate(pending, axis=1)
-                pending.clear()
-                if hop_block.shape[1] > hop:
-                    leftover = hop_block[:, hop:]
-                    hop_block = hop_block[:, :hop]
-                    pending.append(leftover)
-                    pending_samples = leftover.shape[1]
-                else:
+        while not stop_event.is_set():
+            if not active_event.is_set():
+                if was_active:
+                    ring.fill(0.0)
+                    spec_buf.fill(0.0)
+                    pending.clear()
                     pending_samples = 0
-
-                ring[:, :-hop] = ring[:, hop:]
-                ring[:, -hop:] = hop_block
-
-                with state_lock:
-                    gain, mix, tone = state["gain"], state["mix"], state["tone"]
-
-                if float(np.sqrt(np.mean(ring * ring))) < 1e-5:
-                    out_block = np.zeros((CHANNELS, hop), dtype=np.float32)
-                    out_block[:, :xfade] = prev_tail * fade_out
                     prev_tail.fill(0.0)
-                else:
-                    wav = torch.from_numpy(ring).to(device, non_blocking=True)
-                    ref = wav.mean(dim=0)
-                    mean, std = ref.mean(), ref.std() + 1e-8
-                    norm_wav = (wav - mean) / std
+                    was_active = False
+                time.sleep(0.05)
+                continue
 
-                    if use_cpu_bf16:
-                        with torch.autocast("cpu", dtype=torch.bfloat16):
-                            sources = model(norm_wav.unsqueeze(0))[0].float()
-                    else:
-                        sources = model(norm_wav.unsqueeze(0))[0]
-                    vocals = sources[3] * std + mean
+            was_active = True
+            try:
+                micro_block = audio_q.get(timeout=0.1)
+            except queue.Empty:
+                continue
 
-                    v_seg = vocals[:, slice_start:slice_end].cpu().numpy()
-                    orig_seg = ring[:, slice_start:slice_end]
-                    v_seg = apply_tone_filter(v_seg, orig_seg, tone)
-                    seg = mix * v_seg + (1.0 - mix) * orig_seg if mix < 0.999 else v_seg
-                    seg = transparent_limit(seg * gain)
+            pending.append(micro_block)
+            pending_samples += micro_block.shape[1]
+            if pending_samples < hop:
+                continue
 
-                    out_block = seg[:, :hop].copy()
-                    out_block[:, :xfade] = prev_tail * fade_out + out_block[:, :xfade] * fade_in
-                    prev_tail = seg[:, hop:hop + xfade].copy()
+            hop_block = np.concatenate(pending, axis=1)
+            pending.clear()
+            if hop_block.shape[1] > hop:
+                leftover = hop_block[:, hop:]
+                hop_block = hop_block[:, :hop]
+                pending.append(leftover)
+                pending_samples = leftover.shape[1]
+            else:
+                pending_samples = 0
 
-                interleaved = np.ascontiguousarray(out_block.T, dtype=np.float32)
-                if out_q.full():
-                    try:
-                        out_q.get_nowait()
-                    except queue.Empty:
-                        pass
-                out_q.put(interleaved)
+            ring[:, :-hop] = ring[:, hop:]
+            ring[:, -hop:] = hop_block
+
+            with state_lock:
+                gain, mix, tone = state["gain"], state["mix"], state["tone"]
+
+            if float(np.sqrt(np.mean(ring * ring))) < 1e-5:
+                spec_buf.fill(0.0)
+                out_block = np.zeros((CHANNELS, hop), dtype=np.float32)
+                out_block[:, :xfade] = prev_tail * fade_out
+                prev_tail.fill(0.0)
+            else:
+                spec_in = _mdx_stft_update(ring, spec_buf, hop_frames)
+                spec_out = sess.run(None, {inp_name: spec_in})[0]
+                v_seg = _mdx_istft_slice(spec_out, slice_start, slice_end)
+                orig_seg = ring[:, slice_start:slice_end]
+                v_seg = apply_tone_filter(v_seg, orig_seg, tone)
+                seg = mix * v_seg + (1.0 - mix) * orig_seg if mix < 0.999 else v_seg
+                seg = transparent_limit(seg * gain)
+
+                out_block = seg[:, :hop].copy()
+                out_block[:, :xfade] = prev_tail * fade_out + out_block[:, :xfade] * fade_in
+                prev_tail = seg[:, hop:hop + xfade].copy()
+
+            interleaved = np.ascontiguousarray(out_block.T, dtype=np.float32)
+            if out_q.full():
+                try:
+                    out_q.get_nowait()
+                except queue.Empty:
+                    pass
+            out_q.put(interleaved)
     finally:
         cleanup()
 

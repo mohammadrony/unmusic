@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
 UnMusic - Zero-Friction First-Run Bootstrapper & SemVer Minor/Major Updater.
-- Automatically locates or installs the local Python AI runtime (CUDA, MPS, or CPU)
-  into the OS user data folder (or <repo>/.venv during development).
-- Checks PyPI directly for torchaudio minor/major updates (ignores patch bumps).
+- Automatically locates or installs the local lightweight ONNX Runtime AI engine
+  (~60 MB total: onnxruntime + numpy + UVR_MDXNET_1_9703.onnx) into the OS user
+  data folder (or <repo>/.venv during development).
+- Checks PyPI directly for onnxruntime minor/major updates (ignores patch bumps).
 """
 
 import glob
+import hashlib
 import json
 import os
 import platform
@@ -23,6 +25,15 @@ IS_WINDOWS = platform.system() == "Windows"
 IS_MACOS = platform.system() == "Darwin"
 UV_VERSION = "0.13.10"
 
+MODEL_FILENAME = "UVR_MDXNET_1_9703.onnx"
+MODEL_SHA256 = "229ad3bb96a037e89d8ed86732d6d3675856e6a07c3e3f02896eac01ec7ee4be"
+MODEL_URLS = (
+    "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx",
+    "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/UVR_MDXNET_1_9703.onnx",
+    "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR_MDXNET_1_9703.onnx",
+)
+READY_MARKER = ".unmusic_onnx_ready"
+
 
 def get_data_dir():
     if IS_WINDOWS:
@@ -38,6 +49,8 @@ def get_data_dir():
 
 DATA_DIR = get_data_dir()
 USER_VENV = os.path.join(DATA_DIR, "venv")
+MODELS_DIR = os.path.join(DATA_DIR, "models")
+MODEL_PATH = os.path.join(MODELS_DIR, MODEL_FILENAME)
 
 _PYTHON_ENV_KEYS = (
     "PYTHONPATH",
@@ -57,7 +70,8 @@ _SNAP_CUDA_PATTERNS = (
 )
 
 
-def _has_nvidia_gpu():
+def has_nvidia_hardware():
+    """Return True if an NVIDIA GPU is detected on this machine."""
     if shutil.which("nvidia-smi") is not None:
         return True
     if not IS_WINDOWS and not IS_MACOS:
@@ -117,14 +131,14 @@ def _venv_python_path(venv_dir):
 
 
 def _venv_ready(py_path):
-    """Return True only if the venv python exists and core AI deps are importable."""
-    if not os.path.exists(py_path):
+    """Return True only if the venv python, ONNX deps, and voice model are all ready."""
+    if not os.path.exists(py_path) or not os.path.exists(MODEL_PATH):
         return False
-    marker = os.path.join(os.path.dirname(os.path.dirname(py_path)), ".unmusic_ready")
+    marker = os.path.join(os.path.dirname(os.path.dirname(py_path)), READY_MARKER)
     if os.path.exists(marker):
         return True
     try:
-        deps = "import numpy, torch, torchaudio"
+        deps = "import numpy, onnxruntime"
         if IS_WINDOWS or IS_MACOS:
             deps += ", sounddevice"
         res = subprocess.run(
@@ -193,86 +207,6 @@ def _run_checked(cmd, env=None):
     return res
 
 
-def _dir_size_bytes(path):
-    total = 0
-    if not path or not os.path.exists(path):
-        return 0
-    stack = [path]
-    while stack:
-        cur = stack.pop()
-        try:
-            with os.scandir(cur) as it:
-                for entry in it:
-                    try:
-                        if entry.is_dir(follow_symlinks=False):
-                            stack.append(entry.path)
-                        elif entry.is_file(follow_symlinks=False):
-                            total += entry.stat(follow_symlinks=False).st_size
-                    except OSError:
-                        pass
-        except OSError:
-            pass
-    return total
-
-
-def _run_with_download_progress(
-    cmd,
-    env,
-    watch_dirs,
-    expected_bytes,
-    progress_cb=None,
-    start_frac=0.70,
-    end_frac=0.94,
-    label="Downloading voice engine...",
-):
-    kwargs = {
-        "stdin": subprocess.DEVNULL,
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.PIPE,
-        "text": True,
-    }
-    if env is not None:
-        kwargs["env"] = env
-    if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
-        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-
-    base_bytes = sum(_dir_size_bytes(d) for d in watch_dirs)
-    proc = subprocess.Popen(cmd, **kwargs)
-
-    stderr_chunks = []
-
-    def _drain_stderr():
-        try:
-            if proc.stderr is not None:
-                stderr_chunks.append(proc.stderr.read())
-        except Exception:
-            pass
-
-    t = threading.Thread(target=_drain_stderr, daemon=True)
-    t.start()
-
-    last_reported = None
-    while proc.poll() is None:
-        if progress_cb:
-            cur_bytes = sum(_dir_size_bytes(d) for d in watch_dirs)
-            delta = max(0, cur_bytes - base_bytes)
-            ratio = min(1.0, delta / max(1, expected_bytes))
-            frac = start_frac + (end_frac - start_frac) * ratio
-            mb = delta // (1024 * 1024)
-            msg = f"{label} ({mb} MB)" if mb >= 1 else label
-            state = (msg, int(frac * 100))
-            if state != last_reported:
-                progress_cb(msg, frac)
-                last_reported = state
-        time.sleep(0.4)
-
-    t.join(timeout=5)
-    stderr_text = "".join(stderr_chunks)
-    if proc.returncode != 0:
-        raise RuntimeError(_format_cmd_error(stderr_text, proc.returncode))
-    return proc
-
-
 def _find_uv():
     found = shutil.which("uv")
     if found:
@@ -303,7 +237,7 @@ def _ensure_uv(progress_cb=None):
     if uv:
         return uv
     if progress_cb:
-        progress_cb("Preparing setup...", 0.12)
+        progress_cb("Preparing setup... 15%", 0.15)
     if IS_WINDOWS:
         subprocess.run(
             [
@@ -333,28 +267,86 @@ def _ensure_uv(progress_cb=None):
     return uv
 
 
+def _verify_sha256(path, expected):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest() == expected
+
+
+def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
+    """Download UVR_MDXNET_1_9703.onnx (~28 MB) with exact percentage progress."""
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    if os.path.exists(MODEL_PATH) and _verify_sha256(MODEL_PATH, MODEL_SHA256):
+        if progress_cb:
+            progress_cb("Downloading voice model... 94%", end_frac)
+        return MODEL_PATH
+
+    tmp_path = MODEL_PATH + ".part"
+    last_err = None
+    for url in MODEL_URLS:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": f"UnMusic/{get_version()}"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                total = int(resp.headers.get("Content-Length") or 0)
+                downloaded = 0
+                last_pct = None
+                hasher = hashlib.sha256()
+                with open(tmp_path, "wb") as out:
+                    while True:
+                        chunk = resp.read(256 * 1024)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        hasher.update(chunk)
+                        downloaded += len(chunk)
+                        if progress_cb and total > 0:
+                            ratio = min(1.0, downloaded / total)
+                            frac = start_frac + (end_frac - start_frac) * ratio
+                            pct = int(frac * 100)
+                            if pct != last_pct:
+                                progress_cb(f"Downloading voice model... {pct}%", frac)
+                                last_pct = pct
+                if hasher.hexdigest() != MODEL_SHA256:
+                    raise RuntimeError("Model download checksum mismatch.")
+            os.replace(tmp_path, MODEL_PATH)
+            return MODEL_PATH
+        except Exception as exc:
+            last_err = exc
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+    raise RuntimeError(f"Failed to download voice model: {last_err}")
+
+
 def bootstrap_runtime(progress_cb=None):
-    """Install Python 3.14 + PyTorch (CUDA/MPS/CPU) + torchaudio + audio deps."""
+    """Install lightweight Python 3.14 + ONNX Runtime + NumPy + 28 MB voice model."""
     os.makedirs(DATA_DIR, exist_ok=True)
-    marker = os.path.join(USER_VENV, ".unmusic_ready")
+    marker = os.path.join(USER_VENV, READY_MARKER)
     if os.path.exists(marker):
         try:
             os.remove(marker)
         except OSError:
             pass
     if progress_cb:
-        progress_cb("Preparing setup...", 0.15)
+        progress_cb("Preparing setup... 15%", 0.15)
     uv = _ensure_uv(progress_cb)
 
     env = venv_env()
-    env["UV_HTTP_TIMEOUT"] = "300"
+    env["UV_HTTP_TIMEOUT"] = "180"
     env.setdefault("UV_CACHE_DIR", os.path.join(DATA_DIR, "uv-cache"))
     snap_common = os.environ.get("SNAP_USER_COMMON")
     if snap_common:
         env["UV_PYTHON_INSTALL_DIR"] = os.path.join(snap_common, "uv", "python")
 
     if progress_cb:
-        progress_cb("Setting up Python runtime...", 0.35)
+        progress_cb("Setting up runtime... 35%", 0.35)
     if os.path.exists(USER_VENV):
         shutil.rmtree(USER_VENV, ignore_errors=True)
     _run_checked([uv, "venv", "--clear", "--python", "3.14", USER_VENV], env=env)
@@ -362,50 +354,172 @@ def bootstrap_runtime(progress_cb=None):
     py = _venv_python_path(USER_VENV)
 
     if progress_cb:
-        progress_cb("Installing audio libraries...", 0.55)
-    extra_deps = ["numpy"]
+        progress_cb("Installing voice engine... 55%", 0.55)
+    base_deps = ["numpy"]
     if IS_WINDOWS or IS_MACOS:
-        extra_deps.append("sounddevice")
-    _run_checked([uv, "pip", "install", "--python", py, *extra_deps], env=env)
+        base_deps.append("sounddevice")
 
-    watch_dirs = [USER_VENV, env["UV_CACHE_DIR"]]
-    if IS_MACOS:
-        if progress_cb:
-            progress_cb("Downloading voice engine...", 0.70)
-        _run_with_download_progress(
-            [uv, "pip", "install", "--python", py, "torch", "torchaudio"],
-            env=env,
-            watch_dirs=watch_dirs,
-            expected_bytes=260_000_000,
-            progress_cb=progress_cb,
-        )
+    if IS_WINDOWS:
+        try:
+            _run_checked([uv, "pip", "install", "--python", py, *base_deps, "onnxruntime-directml"], env=env)
+        except RuntimeError:
+            _run_checked([uv, "pip", "install", "--python", py, *base_deps, "onnxruntime"], env=env)
     else:
-        has_nvidia = _has_nvidia_gpu()
-        index_url = (
-            "https://download.pytorch.org/whl/cu128"
-            if has_nvidia
-            else "https://download.pytorch.org/whl/cpu"
-        )
-        expected_bytes = 2_600_000_000 if has_nvidia else 260_000_000
-        if progress_cb:
-            progress_cb("Downloading voice engine...", 0.70)
-        _run_with_download_progress(
-            [uv, "pip", "install", "--python", py, "torch", "torchaudio", "--index-url", index_url],
-            env=env,
-            watch_dirs=watch_dirs,
-            expected_bytes=expected_bytes,
-            progress_cb=progress_cb,
-        )
+        _run_checked([uv, "pip", "install", "--python", py, *base_deps, "onnxruntime"], env=env)
 
     if progress_cb:
-        progress_cb("Verifying voice engine...", 0.95)
-    deps_check = "import numpy, torch, torchaudio" + (", sounddevice" if (IS_WINDOWS or IS_MACOS) else "")
+        progress_cb("Downloading voice model... 70%", 0.70)
+    _download_model(progress_cb=progress_cb, start_frac=0.70, end_frac=0.94)
+
+    if progress_cb:
+        progress_cb("Verifying voice engine... 95%", 0.95)
+    deps_check = "import numpy, onnxruntime" + (", sounddevice" if (IS_WINDOWS or IS_MACOS) else "")
     _run_checked([py, "-c", deps_check], env=env)
+    shutil.rmtree(env["UV_CACHE_DIR"], ignore_errors=True)
     with open(marker, "w", encoding="utf-8") as f:
         f.write("ok\n")
 
     if progress_cb:
-        progress_cb("Ready!", 1.0)
+        progress_cb("Ready! 100%", 1.0)
+    return py
+
+
+def _dirs_size_bytes(paths):
+    total = 0
+    seen_inodes = set()
+    for path in paths:
+        if not path or not os.path.exists(path):
+            continue
+        stack = [path]
+        while stack:
+            cur = stack.pop()
+            try:
+                with os.scandir(cur) as it:
+                    for entry in it:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                stack.append(entry.path)
+                            elif entry.is_file(follow_symlinks=False):
+                                st = entry.stat(follow_symlinks=False)
+                                key = (st.st_dev, st.st_ino)
+                                if st.st_ino and key in seen_inodes:
+                                    continue
+                                if st.st_ino:
+                                    seen_inodes.add(key)
+                                total += st.st_size
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+    return total
+
+
+def _run_with_progress(
+    cmd,
+    env,
+    watch_dirs,
+    expected_bytes,
+    progress_cb=None,
+    start_frac=0.10,
+    end_frac=0.92,
+    label="Downloading GPU engine...",
+):
+    kwargs = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.PIPE,
+        "text": True,
+    }
+    if env is not None:
+        kwargs["env"] = env
+    if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    base_bytes = _dirs_size_bytes(watch_dirs)
+    proc = subprocess.Popen(cmd, **kwargs)
+
+    stderr_chunks = []
+
+    def _drain_stderr():
+        try:
+            if proc.stderr is not None:
+                stderr_chunks.append(proc.stderr.read())
+        except Exception:
+            pass
+
+    t = threading.Thread(target=_drain_stderr, daemon=True)
+    t.start()
+
+    last_pct = None
+    while proc.poll() is None:
+        if progress_cb:
+            cur_bytes = _dirs_size_bytes(watch_dirs)
+            delta = max(0, cur_bytes - base_bytes)
+            ratio = min(1.0, delta / max(1, expected_bytes))
+            frac = start_frac + (end_frac - start_frac) * ratio
+            pct = int(frac * 100)
+            if pct != last_pct:
+                progress_cb(f"{label} {pct}%", frac)
+                last_pct = pct
+        time.sleep(0.4)
+
+    t.join(timeout=5)
+    stderr_text = "".join(stderr_chunks)
+    if proc.returncode != 0:
+        raise RuntimeError(_format_cmd_error(stderr_text, proc.returncode))
+    return proc
+
+
+def install_gpu_runtime(venv_python=None, progress_cb=None):
+    """Upgrade an existing UnMusic venv to onnxruntime-gpu[cuda,cudnn] for fast NVIDIA GPU mode."""
+    py = venv_python or _venv_python_path(USER_VENV)
+    if not os.path.exists(py):
+        py = bootstrap_runtime(progress_cb=progress_cb)
+
+    uv = _ensure_uv(progress_cb)
+    env = venv_env()
+    env["UV_HTTP_TIMEOUT"] = "300"
+    env.setdefault("UV_CACHE_DIR", os.path.join(DATA_DIR, "uv-cache"))
+
+    if progress_cb:
+        progress_cb("Preparing GPU engine... 10%", 0.10)
+    subprocess.run(
+        [uv, "pip", "uninstall", "--python", py, "onnxruntime"],
+        env=env,
+        check=False,
+        **_subprocess_kwargs(),
+    )
+
+    venv_root = os.path.dirname(os.path.dirname(py))
+    watch_dirs = [venv_root, env["UV_CACHE_DIR"]]
+    if progress_cb:
+        progress_cb("Downloading GPU engine... 15%", 0.15)
+    _run_with_progress(
+        [uv, "pip", "install", "--python", py, "onnxruntime-gpu[cuda,cudnn]"],
+        env=env,
+        watch_dirs=watch_dirs,
+        expected_bytes=2_600_000_000,
+        progress_cb=progress_cb,
+        start_frac=0.15,
+        end_frac=0.92,
+        label="Downloading GPU engine...",
+    )
+
+    if progress_cb:
+        progress_cb("Verifying GPU engine... 95%", 0.95)
+    _run_checked(
+        [
+            py,
+            "-c",
+            "import onnxruntime as ort; "
+            "(ort.preload_dlls() if hasattr(ort, 'preload_dlls') else None); "
+            "assert 'CUDAExecutionProvider' in ort.get_available_providers()",
+        ],
+        env=env,
+    )
+    shutil.rmtree(env["UV_CACHE_DIR"], ignore_errors=True)
+    if progress_cb:
+        progress_cb("GPU ready!", 1.0)
     return py
 
 
@@ -418,9 +532,9 @@ def _parse_semver(ver_str):
 
 def check_minor_major_update(venv_python):
     """
-    Compare installed torchaudio against latest PyPI release.
+    Compare installed onnxruntime against latest PyPI release.
     Returns (has_update, current_ver, latest_ver).
-    Only flags Minor or Major bumps (ignores patch bumps like 2.11.0 -> 2.11.1).
+    Only flags Minor or Major bumps (ignores patch bumps like 1.32.0 -> 1.32.1).
     """
     try:
         kwargs = {
@@ -433,7 +547,7 @@ def check_minor_major_update(venv_python):
         if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         res = subprocess.run(
-            [venv_python, "-c", "import torchaudio; print(torchaudio.__version__)"],
+            [venv_python, "-c", "import onnxruntime; print(onnxruntime.__version__)"],
             **kwargs,
         )
         if res.returncode != 0:
@@ -444,7 +558,7 @@ def check_minor_major_update(venv_python):
             return False, None, None
 
         req = urllib.request.Request(
-            "https://pypi.org/pypi/torchaudio/json",
+            "https://pypi.org/pypi/onnxruntime/json",
             headers={"User-Agent": f"UnMusic/{get_version()}"},
         )
         with urllib.request.urlopen(req, timeout=3) as resp:
