@@ -4,7 +4,7 @@
   <p><strong>Pure human voice, free from instruments.</strong></p>
   <p>Free, open-source, real-time AI vocal isolation. 100% local on GPU or CPU.</p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.1.0-0d6b50?style=flat-square" alt="Version 1.1.0" />
+    <img src="https://img.shields.io/badge/version-1.1.1-0d6b50?style=flat-square" alt="Version 1.1.1" />
     <img src="https://img.shields.io/badge/license-MIT-1f2937?style=flat-square" alt="MIT License" />
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-1f2937?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/privacy-100%25%20local-0d6b50?style=flat-square" alt="100% Local" />
@@ -130,21 +130,22 @@ Virtual Audio Device (Linux: PipeWire null sink | Windows: VB-Cable | macOS: Bla
         │
         ▼
 Real-Time Local AI Engine (packages/engine-core/unmusic_engine.py)
-  ├─ Meta Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS, 4-stem separation -> vocals)
-  ├─ Tone Filter & Voice Boost (packages/engine-core/audio_dsp.py)
-  └─ Runs on CUDA GPU, Apple Silicon MPS, or CPU (bfloat16)
+  ├─ ONNX Runtime + UVR MDX-Net (UVR_MDXNET_1_9703.onnx, ~28 MB)
+  ├─ Tone Filter & Voice Boost (packages/engine-core/audio_dsp.py, pure NumPy)
+  └─ Runs on CPU, DirectML (Windows), CoreML (macOS), or optional CUDA (Linux)
         │
         ▼
 Your Speakers / Headphones
 ```
 
 ### AI Model
-- **Model:** Meta [Hybrid Demucs](https://github.com/facebookresearch/demucs) (`torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS`)
-- **Size:** ~319 MB (`hdemucs_high_trained.pt`)
-- **Direct model file:** [hdemucs_high_trained.pt](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt) ([PyTorch docs](https://pytorch.org/audio/stable/generated/torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS.html))
+- **Model:** UVR MDX-Net (`UVR_MDXNET_1_9703.onnx`) running on [ONNX Runtime](https://onnxruntime.ai/)
+- **Size:** ~28 MB model (~60 MB total first-run setup)
+- **Direct model file:** [UVR_MDXNET_1_9703.onnx](https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx)
 - **Cache path (automatic on first run):**
-  - Linux / macOS: `~/.cache/torch/hub/checkpoints/hdemucs_high_trained.pt`
-  - Windows: `%USERPROFILE%\.cache\torch\hub\checkpoints\hdemucs_high_trained.pt`
+  - Linux: `~/.local/share/unmusic/models/UVR_MDXNET_1_9703.onnx` (Snap: `~/snap/unmusic/common/unmusic/models/`)
+  - macOS: `~/Library/Application Support/UnMusic/models/UVR_MDXNET_1_9703.onnx`
+  - Windows: `%LOCALAPPDATA%\UnMusic\models\UVR_MDXNET_1_9703.onnx`
 
 ---
 

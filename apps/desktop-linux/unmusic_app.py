@@ -399,7 +399,7 @@ class UnMusicApp(Adw.Application):
         dlg = Adw.MessageDialog(
             transient_for=self.win,
             heading="Enable GPU?",
-            body="Much faster audio on your GPU. One-time AI model download.",
+            body="Much faster audio on your GPU. One-time AI brain download.",
         )
         dlg.add_response("cancel", "Cancel")
         dlg.add_response("download", "Enable")

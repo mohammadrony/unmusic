@@ -283,7 +283,7 @@ def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
     os.makedirs(MODELS_DIR, exist_ok=True)
     if os.path.exists(MODEL_PATH) and _verify_sha256(MODEL_PATH, MODEL_SHA256):
         if progress_cb:
-            progress_cb("Downloading voice model... 94%", end_frac)
+            progress_cb("Downloading AI brain... 94%", end_frac)
         return MODEL_PATH
 
     tmp_path = MODEL_PATH + ".part"
@@ -309,7 +309,7 @@ def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
                             frac = start_frac + (end_frac - start_frac) * ratio
                             pct = int(frac * 100)
                             if pct != last_pct:
-                                progress_cb(f"Downloading voice model... {pct}%", frac)
+                                progress_cb(f"Downloading AI brain... {pct}%", frac)
                                 last_pct = pct
                 if hasher.hexdigest() != MODEL_SHA256:
                     raise RuntimeError("Model download checksum mismatch.")
@@ -368,7 +368,7 @@ def bootstrap_runtime(progress_cb=None):
         _run_checked([uv, "pip", "install", "--python", py, *base_deps, "onnxruntime"], env=env)
 
     if progress_cb:
-        progress_cb("Downloading voice model... 70%", 0.70)
+        progress_cb("Downloading AI brain... 70%", 0.70)
     _download_model(progress_cb=progress_cb, start_frac=0.70, end_frac=0.94)
 
     if progress_cb:
