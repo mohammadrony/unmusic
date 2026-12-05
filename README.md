@@ -4,7 +4,7 @@
   <p><strong>Pure human voice, free from instruments.</strong></p>
   <p>Free, open-source, real-time AI vocal isolation. 100% local on GPU or CPU.</p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.1.1-0d6b50?style=flat-square" alt="Version 1.1.1" />
+    <img src="https://img.shields.io/badge/version-1.1.2-0d6b50?style=flat-square" alt="Version 1.1.2" />
     <img src="https://img.shields.io/badge/license-MIT-1f2937?style=flat-square" alt="MIT License" />
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-1f2937?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/privacy-100%25%20local-0d6b50?style=flat-square" alt="100% Local" />
@@ -120,7 +120,7 @@ Installs UnMusic + VB-Cable.
 | <kbd>Space</kbd> | In-app | Toggle ON / OFF |
 | <kbd>T</kbd> | In-app | Cycle **Tone Filter** (`Min` / `Medium` / `Max`) |
 | **Voice Isolation** | `100%` | Instrument removal level |
-| **Voice Boost** | `115%` | Clean voice volume boost |
+| **Volume** | `115%` | Voice volume (`0%` = Mute, up to `220%`) |
 | **Tone Filter** | `Min` | Extra filter for flutes and whistles |
 
 ---
@@ -138,8 +138,8 @@ Virtual Audio Device (Linux: PipeWire null sink | Windows: VB-Cable | macOS: Bla
         │
         ▼
 Real-Time Local AI Engine (packages/engine-core/unmusic_engine.py)
-  ├─ ONNX Runtime + UVR MDX-Net (UVR_MDXNET_1_9703.onnx, ~28 MB)
-  ├─ Tone Filter & Voice Boost (packages/engine-core/audio_dsp.py, pure NumPy)
+  ├─ ONNX Runtime + UVR MDX-Net (UVR-MDX-NET-Voc_FT.onnx, ~64 MB)
+  ├─ Tone Filter & Volume (packages/engine-core/audio_dsp.py, pure NumPy)
   └─ Runs on CPU, DirectML (Windows), CoreML (macOS), or optional CUDA (Linux)
         │
         ▼
@@ -147,13 +147,13 @@ Your Speakers / Headphones
 ```
 
 ### AI Model
-- **Model:** UVR MDX-Net (`UVR_MDXNET_1_9703.onnx`) running on [ONNX Runtime](https://onnxruntime.ai/)
-- **Size:** ~28 MB model (~60 MB total first-run setup)
-- **Direct model file:** [UVR_MDXNET_1_9703.onnx](https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx)
+- **Model:** UVR MDX-Net Vocal FT (`UVR-MDX-NET-Voc_FT.onnx`) running on [ONNX Runtime](https://onnxruntime.ai/)
+- **Size:** ~64 MB model (~100 MB total first-run setup)
+- **Direct model file:** [UVR-MDX-NET-Voc_FT.onnx](https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx)
 - **Cache path (automatic on first run):**
-  - Linux: `~/.local/share/unmusic/models/UVR_MDXNET_1_9703.onnx` (Snap: `~/snap/unmusic/common/unmusic/models/`)
-  - macOS: `~/Library/Application Support/UnMusic/models/UVR_MDXNET_1_9703.onnx`
-  - Windows: `%LOCALAPPDATA%\UnMusic\models\UVR_MDXNET_1_9703.onnx`
+  - Linux: `~/.local/share/unmusic/models/UVR-MDX-NET-Voc_FT.onnx` (Snap: `~/snap/unmusic/common/unmusic/models/`)
+  - macOS: `~/Library/Application Support/UnMusic/models/UVR-MDX-NET-Voc_FT.onnx`
+  - Windows: `%LOCALAPPDATA%\UnMusic\models\UVR-MDX-NET-Voc_FT.onnx`
 
 ---
 
