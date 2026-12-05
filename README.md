@@ -10,6 +10,7 @@
     <img src="https://img.shields.io/badge/privacy-100%25%20local-0d6b50?style=flat-square" alt="100% Local" />
   </p>
   <p>
+    <a href="https://mohammadrony.github.io/unmusic/">Website</a> &nbsp;·&nbsp;
     <a href="#linux">Linux</a> &nbsp;·&nbsp;
     <a href="#macos">macOS</a> &nbsp;·&nbsp;
     <a href="#windows">Windows</a> &nbsp;·&nbsp;
