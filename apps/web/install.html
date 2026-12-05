@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Install UnMusic - Linux, Windows &amp; macOS</title>
+  <link rel="icon" type="image/png" href="unmusic.png" />
+  <style>
+    :root {
+      --bg: #06110e;
+      --surface: #0b1c17;
+      --surface-2: #0f251e;
+      --border: rgba(212, 175, 55, 0.16);
+      --text: #f3f6f4;
+      --muted: #93a89f;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.14);
+      --emerald: #10b981;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 50% -10%, rgba(16, 185, 129, 0.14), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 24px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .brand:hover { text-decoration: none; }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 24px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    header.page-head {
+      text-align: center;
+      padding: 56px 0 32px;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4vw, 2.75rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin-bottom: 10px;
+    }
+
+    .page-head p {
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .tabs {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 0 auto 36px;
+      padding: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: fit-content;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--gold), #b99324);
+      color: #06110e;
+    }
+
+    .panel {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+      padding-bottom: 48px;
+    }
+
+    .panel.active { display: flex; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card h2 {
+      font-size: 1.12rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.12);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .card p, .card li {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .card ol {
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .card strong { color: var(--text); font-weight: 600; }
+
+    .code-wrap {
+      position: relative;
+      margin: 12px 0;
+    }
+
+    pre {
+      background: #040b09;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 14px 72px 14px 16px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86rem;
+      color: #e6f4ee;
+      line-height: 1.55;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85em;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #e6f4ee;
+    }
+
+    pre code {
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      font-size: inherit;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { border-color: var(--gold); color: var(--gold); }
+
+    .note {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    footer {
+      padding: 32px 0 48px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .socials {
+      display: flex;
+      gap: 20px;
+    }
+
+    .socials a { color: var(--muted); }
+    .socials a:hover { color: var(--gold); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <a class="brand" href="index.html">
+        <img class="brand-logo" src="unmusic.png" alt="UnMusic logo" />
+        UnMusic
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/mohammadrony/unmusic" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </nav>
+
+    <header class="page-head">
+      <h1>Install UnMusic</h1>
+      <p>Choose your platform below. First-run setup downloads a ~60 MB local AI engine.</p>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="linux" role="tab">Linux</button>
+      <button class="tab-btn" data-tab="windows" role="tab">Windows</button>
+      <button class="tab-btn" data-tab="macos" role="tab">macOS</button>
+      <button class="tab-btn" data-tab="source" role="tab">From Source</button>
+    </div>
+
+    <!-- Linux -->
+    <section id="linux" class="panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2>Ubuntu (PPA)</h2>
+          <span class="badge">Recommended</span>
+        </div>
+        <div class="code-wrap">
+          <pre><code>sudo add-apt-repository ppa:mohammadrony/unmusic
+sudo apt update && sudo apt install unmusic</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p class="note">Native GTK4 app with automatic PipeWire audio routing.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Snap (Ubuntu App Center)</h2>
+        </div>
+        <div class="code-wrap">
+          <pre><code>sudo snap install unmusic
+sudo snap connect unmusic:pipewire
+sudo snap connect unmusic:audio-record</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Fedora / RHEL / Rocky / AlmaLinux (Copr)</h2>
+        </div>
+        <div class="code-wrap">
+          <pre><code>sudo dnf copr enable mohammadrony/unmusic
+sudo dnf install unmusic</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Debian &amp; Direct Packages</h2>
+        </div>
+        <p>
+          Download the <code>.deb</code> or <code>.rpm</code> directly from
+          <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>,
+          then install on Debian/Ubuntu with:
+        </p>
+        <div class="code-wrap">
+          <pre><code>sudo apt install ./unmusic_*_all.deb</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Windows -->
+    <section id="windows" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>PowerShell (One-Line Install)</h2>
+          <span class="badge">Recommended</span>
+        </div>
+        <div class="code-wrap">
+          <pre><code>irm https://mohammadrony.github.io/unmusic/install.ps1 | iex</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p class="note">Installs UnMusic and the free VB-Cable virtual audio driver automatically.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Manual Installer (64-bit)</h2>
+        </div>
+        <ol>
+          <li>Download and run <code>UnMusic-*-Setup.exe</code> from <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</li>
+          <li>Download <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>, extract the zip, run <strong>VBCABLE_Setup_x64.exe</strong> as administrator, click <strong>Install Driver</strong>, and reboot.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>First-Time Setup</h2>
+        </div>
+        <ol>
+          <li>Open <strong>Settings -&gt; System -&gt; Sound</strong> and set <strong>Output device</strong> to <strong>CABLE Input (VB-Audio Virtual Cable)</strong>.</li>
+          <li>Open <strong>UnMusic</strong>, wait for setup to finish, and toggle <strong>ON</strong>.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- macOS -->
+    <section id="macos" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Homebrew (Apple Silicon)</h2>
+          <span class="badge">Recommended</span>
+        </div>
+        <div class="code-wrap">
+          <pre><code>brew install mohammadrony/tap/unmusic</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p class="note">Installs UnMusic and BlackHole 2ch automatically.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Manual Installer (.dmg)</h2>
+        </div>
+        <ol>
+          <li>Download <code>UnMusic-*-macOS-arm64.dmg</code> from <a href="https://github.com/mohammadrony/unmusic/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> and drag <strong>UnMusic</strong> to <strong>Applications</strong>.</li>
+          <li>Install <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole 2ch</a> (<code>brew install blackhole-2ch</code>).</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>First-Time Setup</h2>
+        </div>
+        <ol>
+          <li>Open <strong>System Settings -&gt; Sound -&gt; Output</strong> and select <strong>BlackHole 2ch</strong>.</li>
+          <li>Open <strong>UnMusic</strong> (if blocked on first launch, run <code>xattr -cr /Applications/UnMusic.app</code> or allow it in <strong>Privacy &amp; Security</strong>), wait for setup, and toggle <strong>ON</strong>.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- From Source -->
+    <section id="source" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Build &amp; Install From Source</h2>
+          <span class="badge">Linux · macOS · Windows</span>
+        </div>
+        <div class="code-wrap">
+          <pre><code>git clone https://github.com/mohammadrony/unmusic.git && cd unmusic
+make deps && make install</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p class="note">To uninstall later, run <code>make uninstall</code> from the repository folder.</p>
+      </div>
+    </section>
+
+    <footer>
+      <div>© 2026 UnMusic · MIT License</div>
+      <div class="socials">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/mohammadrony/unmusic/blob/main/docs/privacy.md" target="_blank" rel="noopener">Privacy</a>
+        <a href="https://github.com/mohammadrony/unmusic" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const tabs = document.querySelectorAll(".tab-btn");
+    const panels = document.querySelectorAll(".panel");
+
+    function activateTab(name, updateHash) {
+      const valid = ["linux", "windows", "macos", "source"];
+      const target = valid.includes(name) ? name : "linux";
+      tabs.forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
+      panels.forEach((p) => p.classList.toggle("active", p.id === target));
+      if (updateHash) {
+        history.replaceState(null, "", "#" + target);
+      }
+    }
+
+    tabs.forEach((btn) => {
+      btn.addEventListener("click", () => activateTab(btn.dataset.tab, true));
+    });
+
+    const initial = location.hash.replace("#", "").toLowerCase();
+    activateTab(initial || "linux", false);
+    window.addEventListener("hashchange", () => {
+      activateTab(location.hash.replace("#", "").toLowerCase(), false);
+    });
+
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.parentElement.querySelector("code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+        } catch (_err) {
+          btn.textContent = "Failed";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
