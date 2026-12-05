@@ -116,7 +116,20 @@ done
 
 if [[ "$PUBLISH" == 1 ]]; then
   for changes_file in "${changes_files[@]}"; do
-    dput "$PPA" "$changes_file"
+    uploaded=0
+    for attempt in 1 2 3; do
+      if dput -f "$PPA" "$changes_file"; then
+        uploaded=1
+        break
+      fi
+      echo "dput attempt ${attempt} failed for $(basename "$changes_file"); retrying in $((attempt * 10))s..." >&2
+      sleep $((attempt * 10))
+    done
+    if [[ "$uploaded" != 1 ]]; then
+      echo "Failed to upload $(basename "$changes_file") after 3 attempts." >&2
+      exit 1
+    fi
+    sleep 5
   done
 else
   echo "Built signed source packages; nothing was uploaded. Set PUBLISH=1 to upload."
