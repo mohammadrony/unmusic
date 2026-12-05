@@ -4,7 +4,7 @@
   <p><strong>Pure human voice, free from instruments.</strong></p>
   <p>Free, open-source, real-time AI vocal isolation. 100% local on GPU or CPU.</p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.0.3-0d6b50?style=flat-square" alt="Version 1.0.3" />
+    <img src="https://img.shields.io/badge/version-1.1.0-0d6b50?style=flat-square" alt="Version 1.1.0" />
     <img src="https://img.shields.io/badge/license-MIT-1f2937?style=flat-square" alt="MIT License" />
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-1f2937?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/privacy-100%25%20local-0d6b50?style=flat-square" alt="100% Local" />
