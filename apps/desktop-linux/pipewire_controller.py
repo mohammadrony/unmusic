@@ -236,8 +236,20 @@ class UnMusicController:
         self.active = False
         self.device_label = "GPU"
         self.has_gpu = False
+        self.latency_sec = None
         self._stdout_q = queue.Queue()
         self._last_err = ""
+
+    @property
+    def latency_label(self):
+        sec = self.latency_sec
+        if sec is None or sec <= 0:
+            return ""
+        if sec < 1.0:
+            val = round(sec, 1)
+            return "~1s" if val >= 1.0 else f"~{val:.1f}s"
+        val = round(sec * 2) / 2
+        return f"~{int(val)}s" if val == int(val) else f"~{val:.1f}s"
 
     def _start_io_threads(self, proc):
         def _read_stdout():
@@ -336,6 +348,7 @@ class UnMusicController:
 
         self._stdout_q = queue.Queue()
         self._last_err = ""
+        self.latency_sec = None
         self.proc = subprocess.Popen(
             [self.venv_python, ENGINE_SCRIPT, "--target-sink", sink_name, "--device", self.device_pref],
             stdin=subprocess.PIPE,
@@ -361,6 +374,11 @@ class UnMusicController:
                 self.device_label = "GPU" if dev in ("CUDA", "MPS") else "CPU"
                 if progress_cb:
                     progress_cb("Starting...")
+            elif line.startswith("LATENCY_SEC:"):
+                try:
+                    self.latency_sec = float(line.split(":", 1)[1].strip())
+                except ValueError:
+                    self.latency_sec = None
             elif line == "READY":
                 self.ready = True
                 break

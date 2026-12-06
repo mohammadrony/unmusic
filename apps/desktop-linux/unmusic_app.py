@@ -3,7 +3,6 @@
 UnMusic - Native GTK4 + Libadwaita Desktop App for Linux (PipeWire).
 """
 
-import argparse
 import atexit
 import os
 import signal
@@ -40,6 +39,13 @@ from pipewire_controller import (  # noqa: E402
     set_autostart,
     write_pid_file,
 )
+from control_api import (  # noqa: E402
+    TONE_NAME_TO_VAL,
+    TONE_VAL_TO_NAME,
+    LocalIPCServer,
+    build_cli_parser,
+    run_cli_command,
+)
 from themes import THEMES, build_css  # noqa: E402
 from version import get_version  # noqa: E402
 
@@ -69,7 +75,95 @@ class UnMusicApp(Adw.Application):
         self.css_provider = None
         self.tray_proc = None
         self.win = None
+        self.iso_scale = None
+        self.vol_scale = None
+        self.ipc_server = LocalIPCServer(self._handle_ipc)
+        self.ipc_server.start()
         atexit.register(self._full_cleanup)
+
+    def _status_dict(self):
+        iso = int(round(self.iso_scale.get_value())) if self.iso_scale is not None else 100
+        vol = int(round(self.vol_scale.get_value())) if self.vol_scale is not None else 115
+        tone_val = getattr(self, "tone_mode", 0.0)
+        return {
+            "running": True,
+            "ready": bool(self.ctrl.ready),
+            "active": bool(self.ctrl.active),
+            "device": self.ctrl.device_label,
+            "has_gpu": bool(self.ctrl.has_gpu),
+            "latency_sec": self.ctrl.latency_sec,
+            "latency_label": self.ctrl.latency_label,
+            "isolation": iso,
+            "volume": vol,
+            "tone": TONE_VAL_TO_NAME.get(tone_val, "min"),
+            "version": __version__,
+        }
+
+    def _handle_ipc(self, action, params):
+        done = threading.Event()
+        result = [True, {}]
+
+        def _run_on_main():
+            try:
+                if action == "status":
+                    result[1] = self._status_dict()
+                elif action == "on":
+                    if not self.ctrl.ready:
+                        result[0], result[1] = False, {"error": "Engine is still starting"}
+                    else:
+                        if not self.ctrl.active:
+                            self._on_toggle()
+                        result[1] = self._status_dict()
+                elif action == "off":
+                    if self.ctrl.active:
+                        self._on_toggle()
+                    result[1] = self._status_dict()
+                elif action == "toggle":
+                    if not self.ctrl.ready:
+                        result[0], result[1] = False, {"error": "Engine is still starting"}
+                    else:
+                        self._on_toggle()
+                        result[1] = self._status_dict()
+                elif action == "set":
+                    if "isolation" in params:
+                        pct = max(0, min(100, int(params["isolation"])))
+                        if self.iso_scale is not None:
+                            self.iso_scale.set_value(pct)
+                        else:
+                            self.ctrl.send(f"MIX:{pct / 100.0:.2f}")
+                    if "volume" in params:
+                        pct = max(0, min(220, int(params["volume"])))
+                        if self.vol_scale is not None:
+                            self.vol_scale.set_value(pct)
+                        else:
+                            self.ctrl.send(f"GAIN:{pct / 100.0:.2f}")
+                    if "tone" in params:
+                        tone_name = str(params["tone"]).lower()
+                        if tone_name in TONE_NAME_TO_VAL:
+                            self._set_tone_mode(TONE_NAME_TO_VAL[tone_name])
+                    if "device" in params:
+                        target = "cuda" if str(params["device"]).lower() in ("gpu", "cuda") else "cpu"
+                        if target == "cuda" and not self.ctrl.has_gpu:
+                            result[0], result[1] = False, {"error": "GPU engine is not installed. Enable GPU in the app first."}
+                        else:
+                            self._switch_to_device(target)
+                    if result[0]:
+                        result[1] = self._status_dict()
+                elif action == "quit":
+                    result[1] = {"running": False}
+                    GLib.idle_add(lambda: (self._full_cleanup(), self.quit(), False)[2])
+                else:
+                    result[0], result[1] = False, {"error": f"Unknown action: {action}"}
+            except Exception as exc:
+                result[0], result[1] = False, {"error": str(exc)}
+            finally:
+                done.set()
+            return False
+
+        GLib.idle_add(_run_on_main)
+        if not done.wait(timeout=10.0):
+            return False, {"error": "Timed out waiting for UnMusic"}
+        return result[0], result[1]
 
     def _tray_send(self, line):
         if self.tray_proc and self.tray_proc.poll() is None and self.tray_proc.stdin:
@@ -136,6 +230,9 @@ class UnMusicApp(Adw.Application):
         return False
 
     def _full_cleanup(self):
+        if getattr(self, "ipc_server", None):
+            self.ipc_server.stop()
+            self.ipc_server = None
         remove_gnome_global_shortcut()
         remove_pid_file()
         self.ctrl.shutdown()
@@ -285,7 +382,16 @@ class UnMusicApp(Adw.Application):
 
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         card.add_css_class("control-card")
-        card.append(self._make_slider("Voice Isolation", 0, 100, 100, lambda v: f"{int(v)}%", lambda v: self.ctrl.send(f"MIX:{v / 100.0:.2f}")))
+        iso_box, self.iso_scale = self._make_slider(
+            "Voice Isolation",
+            0,
+            100,
+            100,
+            lambda v: f"{int(v)}%",
+            lambda v: self.ctrl.send(f"MIX:{v / 100.0:.2f}"),
+            return_scale=True,
+        )
+        card.append(iso_box)
         vol_box, self.vol_scale = self._make_slider(
             "Volume",
             0,
@@ -587,6 +693,10 @@ class UnMusicApp(Adw.Application):
 
         threading.Thread(target=_do_upd, daemon=True).start()
 
+    def _hint_with_latency(self, base_text):
+        lat = self.ctrl.latency_label
+        return f"{base_text} · {lat} delay" if lat else base_text
+
     def _on_preloaded(self, ok, msg, detail):
         self.setup_spinner.stop()
         self.setup_box.set_visible(False)
@@ -596,7 +706,9 @@ class UnMusicApp(Adw.Application):
             self.power_btn.set_sensitive(True)
             self._set_pill(msg, "ready")
             self._refresh_engine_section()
-            self.hint_lbl.set_text("Tap to start")
+            self.hint_lbl.set_text(self._hint_with_latency("Tap to start"))
+            if self.ctrl.latency_label:
+                self.status_pill.set_tooltip_text(f"Estimated audio delay: {self.ctrl.latency_label}")
         else:
             self.power_btn.set_label("OFF")
             self.power_btn.set_sensitive(False)
@@ -616,7 +728,7 @@ class UnMusicApp(Adw.Application):
                 self.power_btn.set_label("ON")
                 self.power_btn.add_css_class("on")
                 self._set_pill(msg, "active")
-                self.hint_lbl.set_text("Voice only")
+                self.hint_lbl.set_text(self._hint_with_latency("Voice only"))
                 self._tray_send("STATE:ON")
                 self._notify_state("UnMusic ON", "Pure voice active")
             else:
@@ -628,7 +740,7 @@ class UnMusicApp(Adw.Application):
             self.power_btn.set_label("OFF")
             self.power_btn.remove_css_class("on")
             self._set_pill(msg, "ready")
-            self.hint_lbl.set_text("Tap to start")
+            self.hint_lbl.set_text(self._hint_with_latency("Tap to start"))
             self._tray_send("STATE:OFF")
             self._notify_state("UnMusic OFF", "Normal audio restored")
 
@@ -676,17 +788,18 @@ class UnMusicApp(Adw.Application):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="UnMusic Desktop App")
-    parser.add_argument("--device", default="auto", choices=("auto", "cuda", "mps", "cpu"))
-    parser.add_argument("--minimized", action="store_true", help="Start hidden in top bar")
-    parser.add_argument("--toggle", action="store_true", help="Toggle running UnMusic ON/OFF")
+    parser = build_cli_parser()
     args = parser.parse_args()
+
+    if args.command:
+        sys.exit(run_cli_command(args))
 
     if args.toggle:
         send_toggle_signal()
         sys.exit(0)
 
-    app = UnMusicApp(device_pref=args.device, start_minimized=args.minimized)
+    device_pref = "cuda" if args.device == "gpu" else args.device
+    app = UnMusicApp(device_pref=device_pref, start_minimized=args.minimized)
 
     def handle_sig(_signum, _frame):
         app._full_cleanup()

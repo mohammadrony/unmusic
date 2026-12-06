@@ -194,6 +194,7 @@ class UnMusicWindow(QMainWindow):
         self.active = False
         self.engine_ready = False
         self.has_gpu = False
+        self.latency_sec = None
         self.selected_device = "auto"
         self.venv_python = None
         self.engine_proc = None
@@ -539,6 +540,7 @@ class UnMusicWindow(QMainWindow):
 
         self.engine_proc = subprocess.Popen(cmd, **kwargs)
         has_gpu = False
+        self.latency_sec = None
         for line in self.engine_proc.stdout:
             line = line.strip()
             if line.startswith("GPU_AVAILABLE:"):
@@ -550,6 +552,11 @@ class UnMusicWindow(QMainWindow):
             elif line.startswith("LOADING_MODEL:"):
                 dev = line.split(":", 1)[1].upper()
                 self.signals.status.emit(f"Loading ({dev})...")
+            elif line.startswith("LATENCY_SEC:"):
+                try:
+                    self.latency_sec = float(line.split(":", 1)[1].strip())
+                except ValueError:
+                    self.latency_sec = None
             elif line == "READY":
                 self.signals.ready.emit(has_gpu)
                 break
@@ -590,6 +597,20 @@ class UnMusicWindow(QMainWindow):
     def _on_status(self, text):
         self.status_pill.setText(text)
 
+    def _latency_label(self):
+        sec = self.latency_sec
+        if sec is None or sec <= 0:
+            return ""
+        if sec < 1.0:
+            val = round(sec, 1)
+            return "~1s" if val >= 1.0 else f"~{val:.1f}s"
+        val = round(sec * 2) / 2
+        return f"~{int(val)}s" if val == int(val) else f"~{val:.1f}s"
+
+    def _subtitle_with_latency(self, base_text):
+        lat = self._latency_label()
+        return f"{base_text} · {lat} delay" if lat else base_text
+
     def _on_ready(self, has_gpu):
         self._spinner_timer.stop()
         self.setup_box.hide()
@@ -605,6 +626,7 @@ class UnMusicWindow(QMainWindow):
         else:
             self.engine_card.hide()
             self.status_pill.setText("Ready")
+        self.subtitle_lbl.setText(self._subtitle_with_latency("Space to toggle"))
 
         self._on_mix_changed(self.iso_slider.value())
         self._on_gain_changed(self.boost_slider.value())
@@ -655,13 +677,13 @@ class UnMusicWindow(QMainWindow):
         if self.active:
             self.orb_btn.setText("Voice only")
             self.orb_btn.setObjectName("orbOn")
-            self.subtitle_lbl.setText("Instruments removed")
+            self.subtitle_lbl.setText(self._subtitle_with_latency("Instruments removed"))
             self.tray_toggle_act.setText("Turn OFF")
             self.tray.showMessage("UnMusic ON", "Pure voice active", self.tray.icon(), 1800)
         else:
             self.orb_btn.setText("Tap to start")
             self.orb_btn.setObjectName("orbOff")
-            self.subtitle_lbl.setText("Space to toggle")
+            self.subtitle_lbl.setText(self._subtitle_with_latency("Space to toggle"))
             self.tray_toggle_act.setText("Turn ON")
             self.tray.showMessage("UnMusic OFF", "Normal audio restored", self.tray.icon(), 1800)
         self._apply_theme()

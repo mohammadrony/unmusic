@@ -274,7 +274,7 @@ class PipeWireBackend:
                     "--rate", str(SR),
                     "--channels", str(CHANNELS),
                     "--format", "f32",
-                    "--latency", "500ms",
+                    "--latency", "120ms",
                     "-",
                 ],
                 stdin=subprocess.PIPE,
@@ -360,12 +360,16 @@ class PipeWireBackend:
     def write(self, chunk):
         with self._lock:
             play_proc = self.play_proc
+            session_id = self._session_id
         if not play_proc or play_proc.poll() is not None or not play_proc.stdin:
             return
         n_frames = chunk.shape[0]
         for start in range(0, n_frames, self.micro):
+            if not self.active_event.is_set() or self._session_id != session_id:
+                return
             play_proc.stdin.write(chunk[start:start + self.micro].tobytes())
-        play_proc.stdin.flush()
+        if self.active_event.is_set() and self._session_id == session_id:
+            play_proc.stdin.flush()
 
     def close(self):
         self.deactivate()

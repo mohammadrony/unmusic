@@ -32,6 +32,13 @@ MODEL_URLS = (
     "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/UVR-MDX-NET-Voc_FT.onnx",
     "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR-MDX-NET-Voc_FT.onnx",
 )
+CPU_MODEL_FILENAME = "UVR_MDXNET_1_9703.onnx"
+CPU_MODEL_SHA256 = "229ad3bb96a037e89d8ed86732d6d3675856e6a07c3e3f02896eac01ec7ee4be"
+CPU_MODEL_URLS = (
+    "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx",
+    "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/UVR_MDXNET_1_9703.onnx",
+    "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR_MDXNET_1_9703.onnx",
+)
 READY_MARKER = ".unmusic_onnx_ready"
 
 
@@ -51,6 +58,8 @@ DATA_DIR = get_data_dir()
 USER_VENV = os.path.join(DATA_DIR, "venv")
 MODELS_DIR = os.path.join(DATA_DIR, "models")
 MODEL_PATH = os.path.join(MODELS_DIR, MODEL_FILENAME)
+GPU_MODEL_PATH = MODEL_PATH
+CPU_MODEL_PATH = os.path.join(MODELS_DIR, CPU_MODEL_FILENAME)
 
 _PYTHON_ENV_KEYS = (
     "PYTHONPATH",
@@ -131,8 +140,10 @@ def _venv_python_path(venv_dir):
 
 
 def _venv_ready(py_path):
-    """Return True only if the venv python, ONNX deps, and voice model are all ready."""
-    if not os.path.exists(py_path) or not os.path.exists(MODEL_PATH):
+    """Return True only if the venv python, ONNX deps, and a voice model are ready."""
+    if not os.path.exists(py_path):
+        return False
+    if not (os.path.exists(MODEL_PATH) or os.path.exists(CPU_MODEL_PATH)):
         return False
     marker = os.path.join(os.path.dirname(os.path.dirname(py_path)), READY_MARKER)
     if os.path.exists(marker):
@@ -278,17 +289,22 @@ def _verify_sha256(path, expected):
     return h.hexdigest() == expected
 
 
-def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
-    """Download UVR_MDXNET_1_9703.onnx (~28 MB) with exact percentage progress."""
-    os.makedirs(MODELS_DIR, exist_ok=True)
-    if os.path.exists(MODEL_PATH) and _verify_sha256(MODEL_PATH, MODEL_SHA256):
-        if progress_cb:
-            progress_cb("Downloading AI brain... 94%", end_frac)
-        return MODEL_PATH
+def ensure_model(kind="gpu", progress_cb=None, start_frac=0.70, end_frac=0.94, cancel_event=None):
+    """Download the requested ONNX voice model ('gpu' = Voc_FT 64 MB, 'cpu' = 1_9703 28 MB)."""
+    if kind == "cpu":
+        model_path, expected_sha, urls = CPU_MODEL_PATH, CPU_MODEL_SHA256, CPU_MODEL_URLS
+    else:
+        model_path, expected_sha, urls = MODEL_PATH, MODEL_SHA256, MODEL_URLS
 
-    tmp_path = MODEL_PATH + ".part"
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    if os.path.exists(model_path) and _verify_sha256(model_path, expected_sha):
+        if progress_cb:
+            progress_cb(f"Downloading AI brain... {int(end_frac * 100)}%", end_frac)
+        return model_path
+
+    tmp_path = model_path + ".part"
     last_err = None
-    for url in MODEL_URLS:
+    for url in urls:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": f"UnMusic/{get_version()}"})
             with urllib.request.urlopen(req, timeout=60) as resp:
@@ -298,6 +314,8 @@ def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
                 hasher = hashlib.sha256()
                 with open(tmp_path, "wb") as out:
                     while True:
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise DownloadCancelled("Model download paused.")
                         chunk = resp.read(256 * 1024)
                         if not chunk:
                             break
@@ -311,10 +329,17 @@ def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
                             if pct != last_pct:
                                 progress_cb(f"Downloading AI brain... {pct}%", frac)
                                 last_pct = pct
-                if hasher.hexdigest() != MODEL_SHA256:
+                if hasher.hexdigest() != expected_sha:
                     raise RuntimeError("Model download checksum mismatch.")
-            os.replace(tmp_path, MODEL_PATH)
-            return MODEL_PATH
+            os.replace(tmp_path, model_path)
+            return model_path
+        except DownloadCancelled:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            raise
         except Exception as exc:
             last_err = exc
             if os.path.exists(tmp_path):
@@ -323,6 +348,11 @@ def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
                 except OSError:
                     pass
     raise RuntimeError(f"Failed to download voice model: {last_err}")
+
+
+def _download_model(progress_cb=None, start_frac=0.70, end_frac=0.94):
+    default_kind = "gpu" if (IS_WINDOWS or IS_MACOS) else "cpu"
+    return ensure_model(kind=default_kind, progress_cb=progress_cb, start_frac=start_frac, end_frac=end_frac)
 
 
 def bootstrap_runtime(progress_cb=None):
@@ -539,7 +569,7 @@ def install_gpu_runtime(venv_python=None, progress_cb=None, cancel_event=None):
     )
 
     if progress_cb:
-        progress_cb("Verifying GPU engine... 97%", 0.97)
+        progress_cb("Verifying GPU engine... 96%", 0.96)
     _run_checked(
         [
             py,
@@ -550,6 +580,7 @@ def install_gpu_runtime(venv_python=None, progress_cb=None, cancel_event=None):
         ],
         env=env,
     )
+    ensure_model(kind="gpu", progress_cb=progress_cb, start_frac=0.96, end_frac=0.99, cancel_event=cancel_event)
     shutil.rmtree(cache_dir, ignore_errors=True)
     if progress_cb:
         progress_cb("GPU ready!", 1.0)

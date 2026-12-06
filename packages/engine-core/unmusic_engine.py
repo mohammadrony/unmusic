@@ -23,29 +23,56 @@ if hasattr(ort, "preload_dlls"):
 
 from audio_backends import PipeWireBackend, SoundDeviceBackend, find_sounddevice_pair
 from audio_dsp import CHANNELS, SR, apply_tone_filter, make_fade, transparent_limit
-from bootstrap import MODEL_PATH
+from bootstrap import CPU_MODEL_PATH, MODEL_PATH, ensure_model
 
 IS_LINUX = platform.system() == "Linux"
 IS_WINDOWS = platform.system() == "Windows"
 
 MICRO = int(SR * 0.05)  # 50 ms micro-block
 
-# UVR-MDX-NET-Voc_FT.onnx parameters (from official UVR5 model_data.json)
-MDX_N_FFT = 7680
-MDX_HOP = 1024
-MDX_DIM_F = 3072
-MDX_DIM_T = 256
-MDX_CHUNK = MDX_HOP * (MDX_DIM_T - 1)  # 261,120 samples (~5.92s context)
-MDX_COMPENSATE = 1.021
-MDX_WIN = np.hanning(MDX_N_FFT + 1)[:-1].astype(np.float32)
-MDX_WIN_SQ = MDX_WIN * MDX_WIN
+# Official UVR5 MDX-Net model specs:
+#   - gpu: UVR-MDX-NET-Voc_FT.onnx (~64 MB, highest vocal quality, ~0.14s/pass on GPU)
+#   - cpu: UVR_MDXNET_1_9703.onnx (~28 MB, 2.6x faster on CPU for <2s latency)
+MDX_SPECS = {
+    "gpu": {
+        "path": MODEL_PATH,
+        "n_fft": 7680,
+        "hop": 1024,
+        "dim_f": 3072,
+        "dim_t": 256,
+        "compensate": 1.021,
+    },
+    "cpu": {
+        "path": CPU_MODEL_PATH,
+        "n_fft": 6144,
+        "hop": 1024,
+        "dim_f": 2048,
+        "dim_t": 256,
+        "compensate": 1.03,
+    },
+}
 
 # Streaming overlap-add config: (hop_frames, lookahead_sec, xfade_sec)
-# hop is an exact multiple of MDX_HOP (1024) so STFT frames can be shifted incrementally
-GPU_CFG = (18, 0.35, 0.14)  # 18 * 1024 = 0.418s hop, 0.35s lookahead for stutter-free vocals
-CPU_CFG = (108, 0.35, 0.15)  # 108 * 1024 = 2.51s hop, smooth real-time CPU execution
+# hop is an exact multiple of MDX hop (1024) so STFT frames can be shifted incrementally
+GPU_CFG = (12, 0.18, 0.08)  # 12 * 1024 = 0.278s hop (<1s total latency on GPU)
+CPU_CFG = (40, 0.12, 0.06)  # 40 * 1024 = 0.929s hop (<2s total latency on CPU)
 
 GPU_PROVIDERS = ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider")
+
+
+def _build_mdx_runtime(kind):
+    base = MDX_SPECS["cpu" if kind == "cpu" else "gpu"]
+    n_fft = base["n_fft"]
+    hop = base["hop"]
+    dim_t = base["dim_t"]
+    win = np.hanning(n_fft + 1)[:-1].astype(np.float32)
+    return {
+        **base,
+        "kind": "cpu" if kind == "cpu" else "gpu",
+        "chunk": hop * (dim_t - 1),
+        "win": win,
+        "win_sq": win * win,
+    }
 
 
 def _select_providers(requested):
@@ -63,83 +90,98 @@ def _select_providers(requested):
     return ["CPUExecutionProvider"], "cpu"
 
 
-def _mdx_stft_update(wav, spec_buf, hop_frames):
-    """Incrementally update (1, 4, 2048, 256) STFT buffer after ring shifted by hop_frames."""
-    pad = MDX_N_FFT // 2
+def _mdx_stft_update(wav, spec_buf, hop_frames, mdx):
+    """Incrementally update (1, 4, dim_f, dim_t) STFT buffer after ring shifted by hop_frames."""
+    n_fft, hop, dim_f, dim_t, win = mdx["n_fft"], mdx["hop"], mdx["dim_f"], mdx["dim_t"], mdx["win"]
+    pad = n_fft // 2
     padded = np.pad(wav, ((0, 0), (pad, pad)), mode="reflect")
     # Shift valid interior frames left by hop_frames
     spec_buf[:, :, :, :-hop_frames] = spec_buf[:, :, :, hop_frames:]
 
     def _fill_frames(f_start, f_end):
-        s_start = f_start * MDX_HOP
-        s_end = (f_end - 1) * MDX_HOP + MDX_N_FFT
+        s_start = f_start * hop
+        s_end = (f_end - 1) * hop + n_fft
         frames = np.lib.stride_tricks.sliding_window_view(
-            padded[:, s_start:s_end], MDX_N_FFT, axis=1
-        )[:, ::MDX_HOP, :]
-        spec = np.fft.rfft(frames * MDX_WIN, axis=-1)
-        spec = np.transpose(spec[:, :, :MDX_DIM_F], (0, 2, 1))
+            padded[:, s_start:s_end], n_fft, axis=1
+        )[:, ::hop, :]
+        spec = np.fft.rfft(frames * win, axis=-1)
+        spec = np.transpose(spec[:, :, :dim_f], (0, 2, 1))
         spec_buf[0, 0, :, f_start:f_end] = spec[0].real
         spec_buf[0, 1, :, f_start:f_end] = spec[0].imag
         spec_buf[0, 2, :, f_start:f_end] = spec[1].real
         spec_buf[0, 3, :, f_start:f_end] = spec[1].imag
 
-    # Recompute left reflect boundary (4 frames for N_FFT=7680) + new tail + right reflect boundary
+    # Recompute left reflect boundary (4 frames covers N_FFT <= 7680) + new tail + right boundary
     _fill_frames(0, 4)
-    tail_start = max(4, MDX_DIM_T - hop_frames - 4)
-    _fill_frames(tail_start, MDX_DIM_T)
+    tail_start = max(4, dim_t - hop_frames - 4)
+    _fill_frames(tail_start, dim_t)
     return spec_buf
 
 
-def _mdx_istft_slice(spec4, slice_start, slice_end):
-    """Reconstruct only [slice_start:slice_end] from (1, 4, 2048, 256) MDX-Net output."""
-    pad = MDX_N_FFT // 2
+def _mdx_istft_slice(spec4, slice_start, slice_end, mdx):
+    """Reconstruct only [slice_start:slice_end] from (1, 4, dim_f, dim_t) MDX-Net output."""
+    n_fft, hop, dim_f, dim_t = mdx["n_fft"], mdx["hop"], mdx["dim_f"], mdx["dim_t"]
+    win, win_sq, compensate = mdx["win"], mdx["win_sq"], mdx["compensate"]
+    pad = n_fft // 2
     p_start = slice_start + pad
     p_end = slice_end + pad
     # Only compute irfft for frames that overlap [p_start, p_end)
-    f_start = max(0, (p_start - MDX_N_FFT) // MDX_HOP + 1)
-    f_end = min(MDX_DIM_T, (p_end - 1) // MDX_HOP + 1)
+    f_start = max(0, (p_start - n_fft) // hop + 1)
+    f_end = min(dim_t, (p_end - 1) // hop + 1)
     n_frames = f_end - f_start
 
-    n_bins = MDX_N_FFT // 2 + 1
+    n_bins = n_fft // 2 + 1
     full = np.zeros((2, n_bins, n_frames), dtype=np.complex64)
-    full[0, :MDX_DIM_F] = spec4[0, 0, :, f_start:f_end] + 1j * spec4[0, 1, :, f_start:f_end]
-    full[1, :MDX_DIM_F] = spec4[0, 2, :, f_start:f_end] + 1j * spec4[0, 3, :, f_start:f_end]
+    full[0, :dim_f] = spec4[0, 0, :, f_start:f_end] + 1j * spec4[0, 1, :, f_start:f_end]
+    full[1, :dim_f] = spec4[0, 2, :, f_start:f_end] + 1j * spec4[0, 3, :, f_start:f_end]
 
-    frames = np.fft.irfft(np.transpose(full, (0, 2, 1)), n=MDX_N_FFT, axis=-1).astype(np.float32)
-    frames *= MDX_WIN
+    frames = np.fft.irfft(np.transpose(full, (0, 2, 1)), n=n_fft, axis=-1).astype(np.float32)
+    frames *= win
 
-    origin = f_start * MDX_HOP
-    buf_len = (n_frames - 1) * MDX_HOP + MDX_N_FFT
+    origin = f_start * hop
+    buf_len = (n_frames - 1) * hop + n_fft
     out = np.zeros((2, buf_len), dtype=np.float32)
-    win_sq = np.zeros(buf_len, dtype=np.float32)
+    win_sq_acc = np.zeros(buf_len, dtype=np.float32)
     for i in range(n_frames):
-        s = i * MDX_HOP
-        out[:, s:s + MDX_N_FFT] += frames[:, i, :]
-        win_sq[s:s + MDX_N_FFT] += MDX_WIN_SQ
+        s = i * hop
+        out[:, s:s + n_fft] += frames[:, i, :]
+        win_sq_acc[s:s + n_fft] += win_sq
 
     rel_s = p_start - origin
     rel_e = p_end - origin
-    seg = out[:, rel_s:rel_e] / np.maximum(win_sq[rel_s:rel_e], 1e-8)
-    return (seg * MDX_COMPENSATE).astype(np.float32)
+    seg = out[:, rel_s:rel_e] / np.maximum(win_sq_acc[rel_s:rel_e], 1e-8)
+    return (seg * compensate).astype(np.float32)
 
 
-def _load_and_warmup_model(providers, dev_label):
-    if not os.path.exists(MODEL_PATH):
-        raise FileNotFoundError(f"Voice model not found: {MODEL_PATH}")
+def _cpu_intra_threads():
+    logical = os.cpu_count() or 4
+    # Avoid hyperthreading oversubscription which slows ONNX Runtime CPU conv kernels
+    physical_est = max(1, logical // 2) if logical >= 8 else logical
+    return min(12, physical_est)
+
+
+def _load_and_warmup_model(providers, dev_label, mdx):
+    model_path = mdx["path"]
+    if not os.path.exists(model_path):
+        model_path = ensure_model(kind=mdx["kind"])
 
     opts = ort.SessionOptions()
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     opts.inter_op_num_threads = 1
     opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     if dev_label == "cpu":
-        opts.intra_op_num_threads = max(1, os.cpu_count() or 4)
+        opts.intra_op_num_threads = _cpu_intra_threads()
 
     print(f"LOADING_MODEL:{dev_label}", flush=True)
-    sess = ort.InferenceSession(MODEL_PATH, sess_options=opts, providers=providers)
+    sess = ort.InferenceSession(model_path, sess_options=opts, providers=providers)
     inp_name = sess.get_inputs()[0].name
-    dummy = np.zeros((1, 4, MDX_DIM_F, MDX_DIM_T), dtype=np.float32)
+    dummy = np.zeros((1, 4, mdx["dim_f"], mdx["dim_t"]), dtype=np.float32)
+    # First run compiles GPU/CPU kernels; second run measures steady-state inference speed
     sess.run(None, {inp_name: dummy})
-    return sess, inp_name
+    t0 = time.monotonic()
+    sess.run(None, {inp_name: dummy})
+    infer_sec = time.monotonic() - t0
+    return sess, inp_name, infer_sec
 
 
 def _drain_queue(q):
@@ -206,8 +248,8 @@ def _start_cmd_thread(backend, state, state_lock, active_event, stop_event, audi
 def _start_playback_thread(backend, out_q, active_event, stop_event):
     def playback_loop():
         primed = False
-        try:
-            while not stop_event.is_set():
+        while not stop_event.is_set():
+            try:
                 if not active_event.is_set():
                     primed = False
                     _drain_queue(out_q)
@@ -230,12 +272,13 @@ def _start_playback_thread(backend, out_q, active_event, stop_event):
 
                 try:
                     backend.write(chunk)
-                except (BrokenPipeError, OSError):
+                except (BrokenPipeError, OSError, ValueError):
                     if active_event.is_set():
                         primed = False
                         time.sleep(0.05)
-        except Exception:
-            pass
+            except Exception:
+                primed = False
+                time.sleep(0.05)
 
     threading.Thread(target=playback_loop, daemon=True).start()
 
@@ -257,7 +300,7 @@ def main():
     active_event = threading.Event()
     state_lock = threading.Lock()
     state = {"gain": 1.15, "mix": 1.0, "tone": 0.0}
-    audio_q = queue.Queue(maxsize=100)
+    audio_q = queue.Queue(maxsize=160)
     out_q = queue.Queue(maxsize=40)
     backend = None
 
@@ -275,10 +318,11 @@ def main():
     print(f"GPU_AVAILABLE:{1 if has_gpu else 0}", flush=True)
 
     providers, dev_label = _select_providers(args.device)
+    mdx = _build_mdx_runtime("cpu" if dev_label == "cpu" else "gpu")
     hop_frames, look_sec, xfade_sec = CPU_CFG if dev_label == "cpu" else GPU_CFG
-    win = MDX_CHUNK
-    hop, lookahead, xfade = hop_frames * MDX_HOP, int(SR * look_sec), int(SR * xfade_sec)
+    win = mdx["chunk"]
 
+    sd_info = None
     if args.backend == "sounddevice":
         import sounddevice as sd_mod
 
@@ -292,23 +336,36 @@ def main():
             print("AUDIO_OUTPUT_MISSING", flush=True)
             sys.exit(3)
         print(f"AUDIO_DEVICES:{in_name} -> {out_name}", flush=True)
+        sd_info = (sd_mod, in_idx, out_idx)
+
+    sess, inp_name, infer_sec = _load_and_warmup_model(providers, dev_label, mdx)
+    # Keep hop comfortably above steady-state inference time on both GPU and CPU to prevent gaps
+    headroom = 1.18 if dev_label == "cpu" else 1.35
+    needed_frames = int(np.ceil((infer_sec * headroom) * SR / mdx["hop"]))
+    max_frames = mdx["dim_t"] - int(np.ceil((look_sec + xfade_sec) * SR / mdx["hop"])) - 8
+    hop_frames = max(hop_frames, min(needed_frames, max_frames))
+    hop, lookahead, xfade = hop_frames * mdx["hop"], int(SR * look_sec), int(SR * xfade_sec)
+
+    if sd_info is not None:
+        sd_mod, in_idx, out_idx = sd_info
         backend = SoundDeviceBackend(sd_mod, in_idx, out_idx, MICRO, hop, audio_q, active_event, stop_event)
     else:
         backend = PipeWireBackend(args.target_sink, MICRO, audio_q, active_event, stop_event)
 
-    sess, inp_name = _load_and_warmup_model(providers, dev_label)
     backend.start()
     _start_cmd_thread(backend, state, state_lock, active_event, stop_event, audio_q, out_q)
     _start_playback_thread(backend, out_q, active_event, stop_event)
 
     ring = np.zeros((CHANNELS, win), dtype=np.float32)
-    spec_buf = np.zeros((1, 4, MDX_DIM_F, MDX_DIM_T), dtype=np.float32)
+    spec_buf = np.zeros((1, 4, mdx["dim_f"], mdx["dim_t"]), dtype=np.float32)
     pending, pending_samples = [], 0
     prev_tail = np.zeros((CHANNELS, xfade), dtype=np.float32)
     fade_in, fade_out = make_fade(xfade)
     slice_start, slice_end = win - lookahead - hop - xfade, win - lookahead
     was_active = False
 
+    est_latency_sec = (hop / SR) + infer_sec + look_sec + xfade_sec + (0.12 if args.backend == "pipewire" else 0.08)
+    print(f"LATENCY_SEC:{est_latency_sec:.2f}", flush=True)
     print("READY", flush=True)
 
     try:
@@ -357,9 +414,9 @@ def main():
                 out_block[:, :xfade] = prev_tail * fade_out
                 prev_tail.fill(0.0)
             else:
-                spec_in = _mdx_stft_update(ring, spec_buf, hop_frames)
+                spec_in = _mdx_stft_update(ring, spec_buf, hop_frames, mdx)
                 spec_out = sess.run(None, {inp_name: spec_in})[0]
-                v_seg = _mdx_istft_slice(spec_out, slice_start, slice_end)
+                v_seg = _mdx_istft_slice(spec_out, slice_start, slice_end, mdx)
                 orig_seg = ring[:, slice_start:slice_end]
                 v_seg = apply_tone_filter(v_seg, orig_seg, tone)
                 seg = mix * v_seg + (1.0 - mix) * orig_seg if mix < 0.999 else v_seg
