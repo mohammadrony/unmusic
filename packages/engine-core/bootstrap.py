@@ -414,6 +414,10 @@ def _dirs_size_bytes(paths):
     return total
 
 
+class DownloadCancelled(Exception):
+    """Raised when the user cancels an in-progress GPU download."""
+
+
 def _run_with_progress(
     cmd,
     env,
@@ -423,6 +427,8 @@ def _run_with_progress(
     start_frac=0.10,
     end_frac=0.92,
     label="Downloading GPU engine...",
+    cancel_event=None,
+    include_existing=False,
 ):
     kwargs = {
         "stdin": subprocess.DEVNULL,
@@ -435,7 +441,7 @@ def _run_with_progress(
     if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW"):
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
 
-    base_bytes = _dirs_size_bytes(watch_dirs)
+    base_bytes = 0 if include_existing else _dirs_size_bytes(watch_dirs)
     proc = subprocess.Popen(cmd, **kwargs)
 
     stderr_chunks = []
@@ -452,6 +458,14 @@ def _run_with_progress(
 
     last_pct = None
     while proc.poll() is None:
+        if cancel_event is not None and cancel_event.is_set():
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            t.join(timeout=2)
+            raise DownloadCancelled("GPU download paused.")
         if progress_cb:
             cur_bytes = _dirs_size_bytes(watch_dirs)
             delta = max(0, cur_bytes - base_bytes)
@@ -470,8 +484,10 @@ def _run_with_progress(
     return proc
 
 
-def install_gpu_runtime(venv_python=None, progress_cb=None):
-    """Upgrade an existing UnMusic venv to onnxruntime-gpu[cuda,cudnn] for fast NVIDIA GPU mode."""
+def install_gpu_runtime(venv_python=None, progress_cb=None, cancel_event=None):
+    """Upgrade an existing UnMusic venv to onnxruntime-gpu[cuda,cudnn] for fast NVIDIA GPU mode.
+    Supports cancel/resume: cancelling keeps uv-cache intact so resuming reuses downloaded wheels.
+    """
     py = venv_python or _venv_python_path(USER_VENV)
     if not os.path.exists(py):
         py = bootstrap_runtime(progress_cb=progress_cb)
@@ -481,32 +497,49 @@ def install_gpu_runtime(venv_python=None, progress_cb=None):
     env["UV_HTTP_TIMEOUT"] = "300"
     env.setdefault("UV_CACHE_DIR", os.path.join(DATA_DIR, "uv-cache"))
 
+    if cancel_event is not None and cancel_event.is_set():
+        raise DownloadCancelled("GPU download paused.")
+
+    venv_root = os.path.dirname(os.path.dirname(py))
+    cache_dir = env["UV_CACHE_DIR"]
+    os.makedirs(cache_dir, exist_ok=True)
     if progress_cb:
-        progress_cb("Preparing GPU engine... 10%", 0.10)
+        progress_cb("Downloading GPU engine... 15%", 0.15)
+    try:
+        _run_with_progress(
+            [uv, "pip", "install", "--python", py, "onnxruntime-gpu[cuda,cudnn]"],
+            env=env,
+            watch_dirs=[cache_dir],
+            expected_bytes=1_400_000_000,
+            progress_cb=progress_cb,
+            start_frac=0.15,
+            end_frac=0.90,
+            label="Downloading GPU engine...",
+            cancel_event=cancel_event,
+            include_existing=True,
+        )
+    except DownloadCancelled:
+        # Keep uv-cache intact for resume; make sure CPU onnxruntime is still usable
+        chk = subprocess.run([py, "-c", "import onnxruntime"], env=env, check=False, **_subprocess_kwargs())
+        if chk.returncode != 0:
+            subprocess.run([uv, "pip", "install", "--python", py, "onnxruntime"], env=env, check=False, **_subprocess_kwargs())
+        raise
+
+    if progress_cb:
+        progress_cb("Activating GPU engine... 93%", 0.93)
     subprocess.run(
         [uv, "pip", "uninstall", "--python", py, "onnxruntime"],
         env=env,
         check=False,
         **_subprocess_kwargs(),
     )
-
-    venv_root = os.path.dirname(os.path.dirname(py))
-    watch_dirs = [venv_root, env["UV_CACHE_DIR"]]
-    if progress_cb:
-        progress_cb("Downloading GPU engine... 15%", 0.15)
-    _run_with_progress(
-        [uv, "pip", "install", "--python", py, "onnxruntime-gpu[cuda,cudnn]"],
+    _run_checked(
+        [uv, "pip", "install", "--python", py, "--reinstall-package", "onnxruntime-gpu", "onnxruntime-gpu[cuda,cudnn]"],
         env=env,
-        watch_dirs=watch_dirs,
-        expected_bytes=2_600_000_000,
-        progress_cb=progress_cb,
-        start_frac=0.15,
-        end_frac=0.92,
-        label="Downloading GPU engine...",
     )
 
     if progress_cb:
-        progress_cb("Verifying GPU engine... 95%", 0.95)
+        progress_cb("Verifying GPU engine... 97%", 0.97)
     _run_checked(
         [
             py,
@@ -517,7 +550,7 @@ def install_gpu_runtime(venv_python=None, progress_cb=None):
         ],
         env=env,
     )
-    shutil.rmtree(env["UV_CACHE_DIR"], ignore_errors=True)
+    shutil.rmtree(cache_dir, ignore_errors=True)
     if progress_cb:
         progress_cb("GPU ready!", 1.0)
     return py

@@ -111,6 +111,15 @@ Installs UnMusic + VB-Cable.
 
 ---
 
+<a id="uninstall"></a>
+## Uninstall
+
+- **Linux:** `sudo apt purge unmusic` (Ubuntu/Debian), `sudo snap remove --purge unmusic` (Snap), `sudo dnf remove unmusic` (Fedora), or `make uninstall` (from source).
+- **macOS:** `brew uninstall --cask unmusic` (or remove **UnMusic** from **Applications**), then set **Sound -> Output** back to your speakers.
+- **Windows:** Uninstall **UnMusic** from **Settings -> Apps -> Installed apps**, then set **Sound -> Output** back to your speakers.
+
+---
+
 <a id="controls"></a>
 ## Controls
 

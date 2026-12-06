@@ -204,8 +204,14 @@ class UnMusicApp(Adw.Application):
         self.setup_lbl = Gtk.Label(label="First-time setup...", xalign=0)
         self.setup_lbl.set_hexpand(True)
         self.setup_lbl.add_css_class("caption-label")
+        self.setup_cancel_btn = Gtk.Button(label="Cancel")
+        self.setup_cancel_btn.add_css_class("banner-btn")
+        self.setup_cancel_btn.set_valign(Gtk.Align.CENTER)
+        self.setup_cancel_btn.set_visible(False)
+        self.setup_cancel_btn.connect("clicked", self._on_cancel_gpu_download)
         setup_row.append(self.setup_spinner)
         setup_row.append(self.setup_lbl)
+        setup_row.append(self.setup_cancel_btn)
         self.setup_bar = Gtk.ProgressBar()
         self.setup_bar.add_css_class("setup-bar")
         self.setup_box.append(setup_row)
@@ -432,8 +438,16 @@ class UnMusicApp(Adw.Application):
         dlg.connect("response", _on_resp)
         dlg.present()
 
+    def _on_cancel_gpu_download(self, _btn):
+        ev = getattr(self, "_gpu_cancel_event", None)
+        if ev is not None:
+            ev.set()
+        self.setup_cancel_btn.set_sensitive(False)
+        self.setup_lbl.set_text("Pausing download...")
+
     def _install_and_enable_gpu(self):
         was_active = self.ctrl.active
+        self._gpu_cancel_event = threading.Event()
         self.ctrl.shutdown()
         self.power_btn.set_label("...")
         self.power_btn.set_sensitive(False)
@@ -441,15 +455,34 @@ class UnMusicApp(Adw.Application):
         self._tray_send("STATE:OFF")
         self._set_pill("Unlocking GPU...")
         self.hint_lbl.set_text("Downloading GPU engine...")
+        self.setup_cancel_btn.set_sensitive(True)
+        self.setup_cancel_btn.set_visible(True)
 
         def _worker():
             try:
                 bootstrap.install_gpu_runtime(
                     venv_python=self.ctrl.venv_python,
                     progress_cb=lambda lbl, frac: GLib.idle_add(self._on_setup_progress, lbl, frac),
+                    cancel_event=self._gpu_cancel_event,
                 )
+            except bootstrap.DownloadCancelled:
+                self.ctrl.device_pref = "cpu"
+                ok, msg, detail = self.ctrl.preload(
+                    progress_cb=lambda step: GLib.idle_add(self._set_pill, step),
+                )
+
+                def _cancelled():
+                    self.setup_cancel_btn.set_visible(False)
+                    self._on_preloaded(ok, msg, detail)
+                    if ok:
+                        self.hint_lbl.set_text("GPU download paused (saved for resume)")
+                    return False
+
+                GLib.idle_add(_cancelled)
+                return
             except Exception as exc:
                 err_txt = str(exc).strip() or "Could not download GPU engine."
+                GLib.idle_add(self.setup_cancel_btn.set_visible, False)
                 GLib.idle_add(
                     self._on_preloaded,
                     False,
@@ -464,6 +497,7 @@ class UnMusicApp(Adw.Application):
             )
 
             def _done():
+                self.setup_cancel_btn.set_visible(False)
                 self._on_preloaded(ok, msg, detail)
                 if ok and was_active:
                     self._on_toggle()
