@@ -107,12 +107,19 @@ jobs:
         id: snapcraft
         uses: canonical/action-build@v1.3.0
       - name: Publish to Ubuntu App Center (Snap Store)
-        uses: canonical/action-publish@v1.2.0
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-        with:
-          snap: ${{ steps.snapcraft.outputs.snap }}
-          release: stable
+          SNAP_FILE: ${{ steps.snapcraft.outputs.snap }}
+        run: |
+          for attempt in 1 2 3; do
+            if /snap/bin/snapcraft upload "$SNAP_FILE" --release stable; then
+              exit 0
+            fi
+            echo "Snapcraft upload attempt ${attempt} failed; retrying in $((attempt * 15))s..." >&2
+            sleep $((attempt * 15))
+          done
+          echo "Failed to publish snap after 3 attempts." >&2
+          exit 1
 
   publish-winget:
     needs: [release]
