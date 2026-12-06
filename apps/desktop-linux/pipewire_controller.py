@@ -237,6 +237,8 @@ class UnMusicController:
         self.device_label = "GPU"
         self.has_gpu = False
         self.latency_sec = None
+        self.high_load = False
+        self.on_high_load = None
         self._stdout_q = queue.Queue()
         self._last_err = ""
 
@@ -245,17 +247,22 @@ class UnMusicController:
         sec = self.latency_sec
         if sec is None or sec <= 0:
             return ""
-        if sec < 1.0:
-            val = round(sec, 1)
-            return "~1s" if val >= 1.0 else f"~{val:.1f}s"
-        val = round(sec * 2) / 2
-        return f"~{int(val)}s" if val == int(val) else f"~{val:.1f}s"
+        return f"~{int(sec + 0.5)}s delay"
 
     def _start_io_threads(self, proc):
         def _read_stdout():
             try:
                 for line in proc.stdout:
-                    self._stdout_q.put(line.strip())
+                    txt = line.strip()
+                    if txt == "HIGH_LOAD":
+                        self.high_load = True
+                        if self.on_high_load:
+                            try:
+                                self.on_high_load()
+                            except Exception:
+                                pass
+                        continue
+                    self._stdout_q.put(txt)
             except Exception:
                 pass
             finally:
@@ -349,6 +356,7 @@ class UnMusicController:
         self._stdout_q = queue.Queue()
         self._last_err = ""
         self.latency_sec = None
+        self.high_load = False
         self.proc = subprocess.Popen(
             [self.venv_python, ENGINE_SCRIPT, "--target-sink", sink_name, "--device", self.device_pref],
             stdin=subprocess.PIPE,

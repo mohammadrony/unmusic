@@ -601,15 +601,11 @@ class UnMusicWindow(QMainWindow):
         sec = self.latency_sec
         if sec is None or sec <= 0:
             return ""
-        if sec < 1.0:
-            val = round(sec, 1)
-            return "~1s" if val >= 1.0 else f"~{val:.1f}s"
-        val = round(sec * 2) / 2
-        return f"~{int(val)}s" if val == int(val) else f"~{val:.1f}s"
+        return f"~{int(sec + 0.5)}s delay"
 
     def _subtitle_with_latency(self, base_text):
         lat = self._latency_label()
-        return f"{base_text} · {lat} delay" if lat else base_text
+        return f"{base_text} · {lat}" if lat else base_text
 
     def _on_ready(self, has_gpu):
         self._spinner_timer.stop()

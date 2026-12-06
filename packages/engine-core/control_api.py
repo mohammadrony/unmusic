@@ -126,7 +126,7 @@ def _print_status(data, as_json=False):
     state = "ON" if data.get("active") else ("Ready (OFF)" if data.get("ready") else "Starting")
     dev = data.get("device", "?")
     lat = data.get("latency_label", "")
-    lat_part = f" ({lat} delay)" if lat else ""
+    lat_part = f" ({lat})" if lat else ""
     print(f"UnMusic:   {state}")
     print(f"Engine:    {dev}{lat_part}")
     print(f"Isolation: {data.get('isolation', 100)}%")

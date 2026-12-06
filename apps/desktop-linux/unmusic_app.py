@@ -77,6 +77,8 @@ class UnMusicApp(Adw.Application):
         self.win = None
         self.iso_scale = None
         self.vol_scale = None
+        self._slow_warn_dismissed = False
+        self.ctrl.on_high_load = lambda: GLib.idle_add(self._show_slow_warning)
         self.ipc_server = LocalIPCServer(self._handle_ipc)
         self.ipc_server.start()
         atexit.register(self._full_cleanup)
@@ -343,6 +345,29 @@ class UnMusicApp(Adw.Application):
         self.error_box.append(self.retry_btn)
         self.error_box.set_visible(False)
         body.append(self.error_box)
+
+        self.slow_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.slow_box.add_css_class("banner")
+        self.slow_lbl = Gtk.Label(
+            label="Running heavy on CPU. Close when not needed to keep your PC snappy.",
+            xalign=0,
+        )
+        self.slow_lbl.set_wrap(True)
+        self.slow_lbl.set_hexpand(True)
+        self.slow_lbl.add_css_class("caption-label")
+        slow_quit_btn = Gtk.Button(label="Close")
+        slow_quit_btn.add_css_class("small-btn")
+        slow_quit_btn.set_valign(Gtk.Align.CENTER)
+        slow_quit_btn.connect("clicked", lambda _: (self._full_cleanup(), self.quit()))
+        slow_dismiss_btn = Gtk.Button(label="Dismiss")
+        slow_dismiss_btn.add_css_class("banner-btn")
+        slow_dismiss_btn.set_valign(Gtk.Align.CENTER)
+        slow_dismiss_btn.connect("clicked", self._dismiss_slow_warning)
+        self.slow_box.append(self.slow_lbl)
+        self.slow_box.append(slow_quit_btn)
+        self.slow_box.append(slow_dismiss_btn)
+        self.slow_box.set_visible(False)
+        body.append(self.slow_box)
 
     def _build_controls(self, body):
         orb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -693,15 +718,29 @@ class UnMusicApp(Adw.Application):
 
         threading.Thread(target=_do_upd, daemon=True).start()
 
+    def _show_slow_warning(self):
+        if not self._slow_warn_dismissed and hasattr(self, "slow_box"):
+            self.slow_box.set_visible(True)
+        return False
+
+    def _dismiss_slow_warning(self, _btn=None):
+        self._slow_warn_dismissed = True
+        if hasattr(self, "slow_box"):
+            self.slow_box.set_visible(False)
+
     def _hint_with_latency(self, base_text):
         lat = self.ctrl.latency_label
-        return f"{base_text} · {lat} delay" if lat else base_text
+        return f"{base_text} · {lat}" if lat else base_text
 
     def _on_preloaded(self, ok, msg, detail):
         self.setup_spinner.stop()
         self.setup_box.set_visible(False)
         if ok:
             self.error_box.set_visible(False)
+            if self.ctrl.device_label == "GPU" and hasattr(self, "slow_box"):
+                self.slow_box.set_visible(False)
+            elif self.ctrl.high_load:
+                self._show_slow_warning()
             self.power_btn.set_label("OFF")
             self.power_btn.set_sensitive(True)
             self._set_pill(msg, "ready")

@@ -274,7 +274,7 @@ class PipeWireBackend:
                     "--rate", str(SR),
                     "--channels", str(CHANNELS),
                     "--format", "f32",
-                    "--latency", "120ms",
+                    "--latency", "220ms",
                     "-",
                 ],
                 stdin=subprocess.PIPE,

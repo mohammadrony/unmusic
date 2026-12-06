@@ -54,8 +54,8 @@ MDX_SPECS = {
 
 # Streaming overlap-add config: (hop_frames, lookahead_sec, xfade_sec)
 # hop is an exact multiple of MDX hop (1024) so STFT frames can be shifted incrementally
-GPU_CFG = (12, 0.18, 0.08)  # 12 * 1024 = 0.278s hop (<1s total latency on GPU)
-CPU_CFG = (40, 0.12, 0.06)  # 40 * 1024 = 0.929s hop (<2s total latency on CPU)
+GPU_CFG = (14, 0.22, 0.12)  # 14 * 1024 = 0.325s hop, smooth crossfade (~1s total latency)
+CPU_CFG = (42, 0.14, 0.08)  # 42 * 1024 = 0.975s hop (~2s total latency on CPU)
 
 GPU_PROVIDERS = ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider")
 
@@ -363,9 +363,15 @@ def main():
     fade_in, fade_out = make_fade(xfade)
     slice_start, slice_end = win - lookahead - hop - xfade, win - lookahead
     was_active = False
+    hop_sec = hop / SR
+    slow_streak = 0
+    high_load_reported = False
 
-    est_latency_sec = (hop / SR) + infer_sec + look_sec + xfade_sec + (0.12 if args.backend == "pipewire" else 0.08)
+    est_latency_sec = hop_sec + infer_sec + look_sec + xfade_sec + (0.22 if args.backend == "pipewire" else 0.08)
     print(f"LATENCY_SEC:{est_latency_sec:.2f}", flush=True)
+    if dev_label == "cpu" and est_latency_sec >= 4.0:
+        high_load_reported = True
+        print("HIGH_LOAD", flush=True)
     print("READY", flush=True)
 
     try:
@@ -414,9 +420,19 @@ def main():
                 out_block[:, :xfade] = prev_tail * fade_out
                 prev_tail.fill(0.0)
             else:
+                t_proc = time.monotonic()
                 spec_in = _mdx_stft_update(ring, spec_buf, hop_frames, mdx)
                 spec_out = sess.run(None, {inp_name: spec_in})[0]
                 v_seg = _mdx_istft_slice(spec_out, slice_start, slice_end, mdx)
+                proc_sec = time.monotonic() - t_proc
+                if dev_label == "cpu" and not high_load_reported:
+                    if proc_sec > hop_sec * 0.95:
+                        slow_streak += 1
+                        if slow_streak >= 3:
+                            high_load_reported = True
+                            print("HIGH_LOAD", flush=True)
+                    else:
+                        slow_streak = 0
                 orig_seg = ring[:, slice_start:slice_end]
                 v_seg = apply_tone_filter(v_seg, orig_seg, tone)
                 seg = mix * v_seg + (1.0 - mix) * orig_seg if mix < 0.999 else v_seg
