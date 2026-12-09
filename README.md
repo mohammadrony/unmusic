@@ -98,6 +98,10 @@ irm https://mohammadrony.github.io/unmusic/install.ps1 | iex
 ```
 Installs UnMusic + VB-Cable.
 
+**Microsoft Store**
+1. Install [UnMusic from Microsoft Store](https://apps.microsoft.com/detail/9NQ013C4TK05).
+2. Install [VB-Cable](https://vb-audio.com/Cable/) (`VBCABLE_Setup_x64.exe` as admin).
+
 **Manual**
 1. Run `UnMusic-*-Setup.exe` from [GitHub Releases](https://github.com/mohammadrony/unmusic/releases/latest).
 2. Install [VB-Cable](https://vb-audio.com/Cable/) (`VBCABLE_Setup_x64.exe` as admin).
