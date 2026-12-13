@@ -5,13 +5,24 @@ title: UnMusic
 summary: Pure human voice, free from instruments
 icon: apps/desktop-linux/icons/unmusic.png
 license: MIT
-website: https://github.com/mohammadrony/unmusic
+website: https://mohammadrony.github.io/unmusic/
 source-code: https://github.com/mohammadrony/unmusic
 issues: https://github.com/mohammadrony/unmusic/issues
-contact: https://github.com/mohammadrony/unmusic/issues
+contact: https://mohammadrony.github.io/unmusic/contact.html
 description: |
-  Removes background music in real time from any app, leaving only the human
-  voice. Free, open source, and runs locally on your GPU or CPU.
+  UnMusic removes background music in real time from any app on your computer,
+  leaving only the human voice. Free, open source, and 100% local on GPU or CPU
+  with no accounts, subscriptions, or telemetry.
+
+  After installing, grant PipeWire audio permissions:
+    sudo snap connect unmusic:pipewire
+    sudo snap connect unmusic:audio-record
+
+  Features:
+  - Real-time vocal isolation powered by local ONNX Runtime + UVR MDX-Net
+  - Dual-model engine: fast GPU mode (~1s delay) and lightweight CPU mode (~2s delay)
+  - Voice isolation, volume boost, and tone filter controls
+  - Global toggle shortcut (Alt+U) and CLI support (unmusic -h)
 
 grade: stable
 confinement: strict
